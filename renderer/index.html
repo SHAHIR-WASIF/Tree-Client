@@ -1,0 +1,1806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data: tcshot:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https:" />
+<title>Tree Client</title>
+<link rel="stylesheet" href="styles.css" />
+<script type="module" src="/wails/runtime.js"></script>
+<script defer src="ws-bridge.js"></script>
+<script src="theme.js"></script>
+</head>
+<body>
+  <!-- brand mark: one symbol, used by every logo slot in the app -->
+  <svg class="tree-sprite" aria-hidden="true" focusable="false">
+    <symbol id="treeMark" viewBox="0 0 32 32">
+      <rect x="2" y="2" width="28" height="28" rx="9" class="tm-bg"/>
+      <path d="M16 6.75C12.55 6.75 9.75 9.48 9.75 12.85C9.75 13.38 9.83 13.89 9.96 14.37C8.45 14.95 7.4 16.38 7.4 18.06C7.4 20.23 9.21 21.98 11.45 21.98H14.55V16.85L12.15 14.55C11.78 14.2 11.77 13.62 12.12 13.25C12.47 12.88 13.05 12.87 13.42 13.22L15.1 14.83V11.1C15.1 10.6 15.5 10.2 16 10.2C16.5 10.2 16.9 10.6 16.9 11.1V14.83L18.58 13.22C18.95 12.87 19.53 12.88 19.88 13.25C20.23 13.62 20.22 14.2 19.85 14.55L17.45 16.85V21.98H20.55C22.79 21.98 24.6 20.23 24.6 18.06C24.6 16.38 23.55 14.95 22.04 14.37C22.17 13.89 22.25 13.38 22.25 12.85C22.25 9.48 19.45 6.75 16 6.75Z" class="tm-fg"/>
+      <rect x="14.9" y="21.2" width="2.2" height="4.6" rx="1.1" fill="#022c22"/>
+    </symbol>
+  </svg>
+
+  <!-- boot splash: static, paints before any script runs -->
+  <div class="boot" id="bootScreen" aria-hidden="true">
+    <div class="boot-card">
+      <svg class="boot-logo tree-mark" role="img" aria-label="Tree Client"><use href="#treeMark"/></svg>
+      <div class="boot-tag">Fast &middot; Secure &middot; Yours</div>
+      <div class="boot-bar"><div class="boot-fill" id="bootFill"></div></div>
+      <div class="boot-stage" id="bootStage">Starting&hellip;</div>
+      <span class="chroma-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
+  </div>
+
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <button class="lunar-logo-btn" id="btnHomeLogo" data-tip="Tree Client home" aria-label="Tree Client home">
+          <svg class="tree-mark tree-mark-nav" aria-hidden="true"><use href="#treeMark"/></svg>
+        </button>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab is-active" data-page="home" data-tip="Home">
+          <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 5h11a5 5 0 0 1 5 5.8l-.9 4.7a3 3 0 0 1-5.3 1.4L14.6 15H9.4l-1.7 1.9a3 3 0 0 1-5.3-1.4l-.9-4.7A5 5 0 0 1 6.5 5z"/><path d="M8 9.3v4.4M5.8 11.5h4.4"/><path d="M15.6 10h.01M18.1 12.6h.01" stroke-width="2.6"/></g></svg>
+          <span class="nav-label">Home</span>
+        </button>
+        <button class="nav-tab" data-page="instances" data-tip="All instances">
+          <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 21 7.7v8.6l-9 4.9-9-4.9V7.7z"/><path d="M3.2 7.8 12 12.6l8.8-4.8M12 12.5v8.6"/></g></svg>
+          <span class="nav-label">Instances</span>
+        </button>
+        <button class="nav-tab" data-page="logs" data-tip="Live game output">
+          <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9.5 3.2 2.5L7 14.5"/><path d="M12.8 15H17"/></g></svg>
+          <span class="nav-label">Logs</span>
+        </button>
+        <button class="nav-tab" data-page="player" data-tip="Your player skin">
+          <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.8"/><path d="M4.8 20.2c.9-3.6 3.8-5.2 7.2-5.2s6.3 1.6 7.2 5.2"/></g></svg>
+          <span class="nav-label">Player</span>
+        </button>
+        <button class="nav-tab" data-page="servers" data-tip="Self-hosted servers on this PC">
+          <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="6.5" rx="2"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="2"/><path d="M7.2 7.25h.01M7.2 16.75h.01" stroke-width="2.4"/></g></svg>
+          <span class="nav-label">Servers</span>
+        </button>
+        <button class="nav-tab" data-page="social" data-tip="Friends and chat">
+          <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.9-.9L3 20.2l1.1-4.6a8.5 8.5 0 1 1 16.9-4.1z"/><path d="M8.2 10.2h7.6M8.2 13.4h4.6"/></g></svg>
+          <span class="nav-label">Tree House</span><span class="nav-badge" id="socialBadge" hidden></span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <button class="side-action" id="btnDiscord" data-tip="Join our Discord">
+          <svg viewBox="0 0 24 24"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.319 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.873-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .078-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .079.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.128 12.3 12.3 0 0 1-1.873.891.077.077 0 0 0-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 0 0 .084.029 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.055c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.029ZM8.02 15.331c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418Zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418Z"/></svg>
+          <span class="nav-label">Discord</span>
+        </button>
+        <button class="nav-tab" data-page="settings" data-tip="Launcher settings">
+          <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7h7M14.5 7h6M3.5 12h3M10.5 12h10M3.5 17h9M16.5 17h4"/><circle cx="12.5" cy="7" r="2"/><circle cx="8.5" cy="12" r="2"/><circle cx="14.5" cy="17" r="2"/></g></svg>
+          <span class="nav-label">Settings</span>
+        </button>
+        <span class="side-version">v3.0.0</span>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar" id="titlebar">
+        <div class="quick-play">
+          <div class="qp-label">
+            <svg viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.6" y="1.6" width="5.4" height="5.4" rx="1.7"/><rect x="9" y="1.6" width="5.4" height="5.4" rx="1.7"/><rect x="1.6" y="9" width="5.4" height="5.4" rx="1.7"/><rect x="9" y="9" width="5.4" height="5.4" rx="1.7"/></g></svg>
+            <span>QUICK PLAY</span>
+          </div>
+          <div class="qp-list" id="quickPlayList"></div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="user-chip lunar-profile" id="userChip" hidden>
+            <img class="user-avatar" id="userAvatar" src="" alt="" />
+            <div class="user-meta">
+              <span class="user-eyebrow">Playing as</span>
+              <span class="user-line"><span class="user-name" id="userName"></span><span class="user-mode" id="userMode"></span></span>
+            </div>
+            <svg class="chev" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9.5 6 6 6-6"/></g></svg>
+            <div class="user-menu" id="accountMenu">
+              <div class="user-menu-head">Accounts</div>
+              <div id="accountList"></div>
+              <button id="btnAddOffline"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.8"/><path d="M4.8 20.2c.9-3.6 3.8-5.2 7.2-5.2s6.3 1.6 7.2 5.2"/></g></svg><span class="menu-label">Add offline account</span></button>
+              <button id="btnAddElyby"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a2.2 2.2 0 1 1 0 4.4A2.2 2.2 0 0 1 12 5zm0 11.5c-2.3 0-4.3-1.2-5.5-3 0-1.8 3.7-2.7 5.5-2.7s5.5.9 5.5 2.7c-1.2 1.8-3.2 3-5.5 3z"/></svg><span class="menu-label">Add Ely.by account</span></button>
+              <button id="btnAddMs"><svg viewBox="0 0 24 24"><path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zm9.5 0H21V21h-8.5z"/></svg><span class="menu-label">Add Microsoft account</span></button>
+              <div class="user-menu-sep"></div>
+              <button id="btnSignOut"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></g></svg><span class="menu-label">Sign out</span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Window controls live inside the draggable header as a no-drag
+             child: the native hit-test then sees a real child region instead
+             of a floating overlay fighting the header's drag area. -->
+        <div class="tb-controls">
+          <button class="tb-btn" id="btnWinMin" data-tip="Minimize"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M5 12h14"/></g></svg></button>
+          <button class="tb-btn" id="btnWinMax" data-tip="Maximize"><svg class="tb-ico-max" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3.5"/></g></svg><svg class="tb-ico-restore" viewBox="0 0 24 24" hidden><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="8.5" y="4.5" width="11" height="11" rx="2.5"/><path d="M15.5 15.5v2a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h2"/></g></svg></button>
+          <button class="tb-btn tb-close" id="btnWinClose" data-tip="Close"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+        </div>
+      </header>
+
+      <div class="workspace-body">
+      <main class="main">
+        <!-- ================= HOME / INSTANCES ================= -->
+        <section class="page is-active" id="page-home">
+
+          <div class="announce" id="announceBanner">
+            <span class="announce-ico">
+              <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15z"/><path d="M10.2 20.5a2 2 0 0 0 3.6 0"/></g></svg>
+            </span>
+            <span class="announce-text"><b>Tree Client 3.0</b> — your game files, worlds and mods never leave this PC.</span>
+            <span class="announce-tag">LOCAL</span>
+            <button class="announce-x" id="btnDismissAnnounce" data-tip="Dismiss"><svg viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 8 8M14 6l-8 8"/></g></svg></button>
+          </div>
+
+          <section class="launch-hero">
+            <div class="starfield-layer"></div>
+
+            <div class="launch-pill"><span class="pulse-dot"></span><span id="launchStatus">Ready to play — everything runs on this PC</span></div>
+
+            <div class="launch-scene" aria-hidden="true">
+              <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" fill="none">
+                <defs>
+                  <linearGradient id="tcSky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#141a33"/>
+                    <stop offset="34%" stop-color="#2b2447"/>
+                    <stop offset="62%" stop-color="#6b3a5c"/>
+                    <stop offset="82%" stop-color="#b85f58"/>
+                    <stop offset="100%" stop-color="#f0a163"/>
+                  </linearGradient>
+                  <radialGradient id="tcSunGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#ffe7b0" stop-opacity=".95"/>
+                    <stop offset="34%" stop-color="#ffc06a" stop-opacity=".55"/>
+                    <stop offset="68%" stop-color="#ff9f43" stop-opacity=".2"/>
+                    <stop offset="100%" stop-color="#ff9f43" stop-opacity="0"/>
+                  </radialGradient>
+                  <linearGradient id="tcHaze" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#ffb26b" stop-opacity="0"/>
+                    <stop offset="100%" stop-color="#ffb26b" stop-opacity=".3"/>
+                  </linearGradient>
+                  <linearGradient id="tcFar" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#5c4379"/>
+                    <stop offset="100%" stop-color="#33264f"/>
+                  </linearGradient>
+                  <linearGradient id="tcMid" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#2c3f63"/>
+                    <stop offset="100%" stop-color="#18243d"/>
+                  </linearGradient>
+                  <linearGradient id="tcNear" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#142236"/>
+                    <stop offset="100%" stop-color="#080e18"/>
+                  </linearGradient>
+                  <linearGradient id="tcWater" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#ffb877" stop-opacity=".4"/>
+                    <stop offset="60%" stop-color="#9a6a86" stop-opacity=".14"/>
+                    <stop offset="100%" stop-color="#16243a" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+
+                <rect width="1200" height="420" fill="url(#tcSky)"/>
+
+                <g class="tc-stars" fill="#f8fafc">
+                  <rect x="130" y="92" width="2" height="2" opacity=".8"/>
+                  <rect x="248" y="66" width="1.5" height="1.5" opacity=".6"/>
+                  <rect x="392" y="104" width="2" height="2" opacity=".7"/>
+                  <rect x="512" y="58" width="1.5" height="1.5" opacity=".5"/>
+                  <rect x="690" y="88" width="2" height="2" opacity=".75"/>
+                  <rect x="836" y="52" width="1.5" height="1.5" opacity=".55"/>
+                  <rect x="1040" y="96" width="2" height="2" opacity=".7"/>
+                  <rect x="1110" y="64" width="1.5" height="1.5" opacity=".6"/>
+                </g>
+
+                <ellipse cx="900" cy="330" rx="470" ry="120" fill="url(#tcHaze)"/>
+                <circle class="tc-sun-glow" cx="900" cy="252" r="168" fill="url(#tcSunGlow)"/>
+                <circle cx="900" cy="252" r="48" fill="#ffe3a6"/>
+                <circle cx="900" cy="252" r="34" fill="#fff6d8" opacity=".95"/>
+
+                <g class="tc-clouds" fill="#ffe4bd" opacity=".2">
+                  <rect x="164" y="126" width="86" height="12" rx="6"/>
+                  <rect x="192" y="114" width="46" height="12" rx="6"/>
+                  <rect x="292" y="158" width="58" height="9" rx="4.5" opacity=".7"/>
+                  <rect x="966" y="118" width="74" height="11" rx="5.5"/>
+                  <rect x="994" y="106" width="38" height="11" rx="5.5"/>
+                  <rect x="742" y="172" width="52" height="8" rx="4" opacity=".6"/>
+                </g>
+
+                <path d="M0 336 C 120 306 232 340 352 322 C 476 304 586 344 710 330 C 842 314 960 348 1080 330 C 1140 322 1176 330 1200 336 L1200 420 L0 420 Z" fill="url(#tcMid)"/>
+
+                <g class="tc-pines" fill="#0b1626" shape-rendering="crispEdges">
+                  <rect x="78" y="330" width="12" height="52"/>
+                  <path d="M84 232 L54 298 H74 L44 340 H124 L94 298 H114 Z" fill="#102a22"/>
+                  <rect x="142" y="340" width="10" height="42"/>
+                  <path d="M147 262 L120 316 H137 L112 354 H182 L157 316 H174 Z" fill="#0d241d"/>
+                  <rect x="1042" y="336" width="11" height="46"/>
+                  <path d="M1047 250 L1019 310 H1037 L1009 350 H1085 L1057 310 H1075 Z" fill="#102a22"/>
+                  <rect x="1108" y="344" width="10" height="42"/>
+                  <path d="M1113 272 L1086 326 H1103 L1080 362 H1146 L1123 326 H1140 Z" fill="#0d241d"/>
+                </g>
+
+                <path d="M0 372 L120 356 L242 370 L362 352 L488 368 L612 350 L740 366 L864 348 L990 364 L1116 350 L1200 362 L1200 420 L0 420 Z" fill="url(#tcNear)"/>
+                <rect x="0" y="380" width="1200" height="40" fill="url(#tcWater)"/>
+                <ellipse cx="900" cy="394" rx="118" ry="9" fill="#ffd79a" opacity=".22"/>
+                <ellipse cx="900" cy="394" rx="56" ry="5" fill="#fff1c2" opacity=".3"/>
+
+                <g stroke="#0a111c" stroke-width="3" fill="none" opacity=".65">
+                  <path d="M404 148 l10 -8 l10 8"/>
+                  <path d="M446 132 l8 -6 l8 6"/>
+                </g>
+              </svg>
+            </div>
+
+            <div class="launch-center">
+              <div class="launch-split">
+                <button class="launch-main" id="btnLaunchMain" data-tip="Launch or stop the selected instance">
+                  <span class="launch-title" id="launchTitle">LAUNCH GAME</span>
+                  <span class="launch-meta">
+                    <span class="launch-icon" id="launchIcon"></span>
+                    <span class="launch-inst" id="launchInstName">No instance selected</span>
+                    <span class="launch-sep">with</span>
+                    <span class="launch-badge" id="launchLoader">—</span>
+                    <span class="launch-version" id="launchVersion"></span>
+                  </span>
+                </button>
+                <button class="launch-caret" id="btnLaunchMenu" data-tip="Choose an instance" aria-label="Choose an instance">
+                  <svg viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 7.5 5 5 5-5"/></g></svg>
+                </button>
+              </div>
+              <div class="launch-menu" id="launchMenu" hidden></div>
+            </div>
+
+          </section>
+
+          <section class="home-news">
+            <div class="home-head">
+              <div class="home-head-copy">
+                <h2 class="home-title">LATEST NEWS</h2>
+                <p class="home-sub">Shortcuts to the things you do most.</p>
+              </div>
+              <button class="home-link" id="btnViewNews" data-tip="Open the changelog">View all news</button>
+            </div>
+
+            <div class="news-grid">
+              <article class="news-card news-blue" id="newsCreate" role="button" tabindex="0">
+                <div class="news-pill"><svg viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M11 1.8 4.2 11H9l-.8 7.2L15 9h-4.8z"/></g></svg><span>Ready in minutes</span></div>
+                <div class="news-art">
+                  <svg width="105" height="115" viewBox="0 0 105 115" fill="none">
+                    <circle cx="52" cy="60" r="40" fill="rgba(56,189,248,0.2)"/>
+                    <rect x="18" y="28" width="26" height="24" rx="2" fill="#f1c27d" stroke="#0f172a" stroke-width="2"/>
+                    <rect x="16" y="22" width="30" height="8" fill="#1e3a8a"/>
+                    <rect x="20" y="52" width="22" height="32" fill="#2563eb" stroke="#0f172a" stroke-width="2"/>
+                    <rect x="12" y="54" width="8" height="24" fill="#38bdf8"/>
+                    <polygon points="72,10 54,30 90,30" fill="#991b1b" stroke="#0f172a" stroke-width="2"/>
+                    <rect x="58" y="30" width="26" height="24" rx="2" fill="#f1c27d" stroke="#0f172a" stroke-width="2"/>
+                    <rect x="60" y="54" width="22" height="32" fill="#dc2626" stroke="#0f172a" stroke-width="2"/>
+                    <rect x="82" y="56" width="8" height="24" fill="#f87171"/>
+                    <rect x="22" y="84" width="18" height="22" fill="#1e293b"/>
+                    <rect x="62" y="84" width="18" height="22" fill="#1e293b"/>
+                  </svg>
+                </div>
+                <div class="news-copy">
+                  <div class="news-big">START A WORLD</div>
+                  <div class="news-mid">INSTANCE SETUP</div>
+                  <p>Pick a Minecraft version and loader — game files install automatically.</p>
+                  <span class="news-cta">Create an instance</span>
+                </div>
+              </article>
+
+              <article class="news-card news-ice" id="newsSocial" role="button" tabindex="0">
+                <div class="news-ice-head">Tree House</div>
+                <div class="news-people">
+                  <svg width="72" height="96" viewBox="0 0 72 96" fill="none" shape-rendering="crispEdges">
+                    <rect x="22" y="18" width="28" height="26" fill="#f1c27d"/>
+                    <rect x="20" y="12" width="32" height="9" fill="#0f172a"/>
+                    <rect x="24" y="24" width="5" height="5" fill="#1e293b"/>
+                    <rect x="43" y="24" width="5" height="5" fill="#1e293b"/>
+                    <rect x="20" y="46" width="32" height="30" fill="#34d399"/>
+                    <rect x="22" y="76" width="11" height="18" fill="#1e293b"/>
+                    <rect x="39" y="76" width="11" height="18" fill="#1e293b"/>
+                  </svg>
+                  <div class="news-bubbles">
+                    <span class="bubble b1">hi!</span>
+                    <span class="bubble b2">wanna play?</span>
+                  </div>
+                  <svg width="72" height="96" viewBox="0 0 72 96" fill="none" shape-rendering="crispEdges">
+                    <rect x="22" y="18" width="28" height="26" fill="#eab676"/>
+                    <rect x="20" y="12" width="32" height="9" fill="#7c3aed"/>
+                    <rect x="24" y="24" width="5" height="5" fill="#1e293b"/>
+                    <rect x="43" y="24" width="5" height="5" fill="#1e293b"/>
+                    <rect x="20" y="46" width="32" height="30" fill="#38bdf8"/>
+                    <rect x="22" y="76" width="11" height="18" fill="#1e293b"/>
+                    <rect x="39" y="76" width="11" height="18" fill="#1e293b"/>
+                  </svg>
+                </div>
+                <p class="news-ice-sub">Encrypted friend chat between launchers — no server, no account beyond your own key.</p>
+                <span class="news-ice-cta">Open Tree House</span>
+              </article>
+            </div>
+          </section>
+        </section>
+
+        <!-- ================= SERVERS ================= -->
+        <section class="page" id="page-instances">
+          <div class="home-head">
+            <div class="home-head-copy">
+              <h2 class="home-title">YOUR INSTANCES</h2>
+              <p class="home-sub" id="instCountText">Instances live in a private <b>treeclient</b> folder.</p>
+            </div>
+          </div>
+
+          <div class="inst-grid" id="instGrid">
+            <div class="inst-card add-card" id="cardAddInstance" role="button" tabindex="0">
+              <div class="add-plus"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></g></svg></div>
+              <div class="add-label">Create an instance</div>
+              <div class="add-sub">Pick a Minecraft version — game files, libraries and assets install automatically.</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="page" id="page-servers">
+          <header class="page-head">
+            <div>
+              <div class="eyebrow">Host</div>
+              <h1 class="page-title">Your servers,<br /><span id="heroGradient2">hosted here.</span></h1>
+              <p class="page-sub" id="srvCountText">Your PC is the host — no cloud, no hosting fees.</p>
+            </div>
+            <button class="btn btn-filled btn-new" id="btnNewServer" data-tip="Create a Minecraft server on this PC">
+              <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></g></svg>
+              Create Server
+            </button>
+          </header>
+          <div class="inst-grid" id="srvGrid"></div>
+        </section>
+
+        <!-- ================= SOCIAL ================= -->
+        <section class="page" id="page-social">
+          <header class="page-head">
+            <div>
+              <div class="eyebrow">Community</div>
+              <h1 class="page-title">Tree House</h1>
+              <p class="page-sub">Chat with friends anywhere — encrypted, relayed, no account needed beyond your UID.</p>
+            </div>
+            <div class="row">
+              <div class="status-chip" id="socialRelayChip" data-tip="Chat relay connection"><span class="dot"></span><span id="socialRelayText">offline</span></div>
+            </div>
+          </header>
+          <div class="social-grid" id="socialLegacy" hidden>
+            <div class="card">
+              <h3 class="card-title">Your UID</h3>
+              <p class="card-sub">Share this code — anyone with it can add you and chat.</p>
+              <div class="field-row">
+                <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="socialUid" readonly placeholder="Sign in to get your UID…" />
+                <button class="btn btn-tonal btn-sm" id="btnCopyUid" data-tip="Copy your UID">Copy</button>
+              </div>
+              <h3 class="card-title" style="margin-top:8px">Add friend</h3>
+              <p class="card-sub">Paste your friend's UID below.</p>
+              <div class="field-row">
+                <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="socialAddInput" placeholder="npub1…" maxlength="128" />
+                <button class="btn btn-filled btn-sm" id="btnAddFriend" data-tip="Add this UID as a friend">Add</button>
+              </div>
+              <div class="hint" id="socialAddHint"></div>
+              <h3 class="card-title" style="margin-top:8px">Friends</h3>
+              <div class="mp-results no-anim" id="socialFriendList"><div class="mp-empty">No friends yet.</div></div>
+            </div>
+            <div class="card">
+              <h3 class="card-title" id="socialChatTitle">Chat</h3>
+              <p class="card-sub" id="socialChatSub">Pick a friend to start chatting.</p>
+              <div class="chat-log" id="socialChatLog"><div class="mp-empty">No conversation yet.</div></div>
+              <div class="mp-search">
+                <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="socialMsgInput" placeholder="Message… (Enter to send)" maxlength="2000" />
+                <button class="btn btn-filled btn-sm" id="btnSendMsg" data-tip="Send message">Send</button>
+              </div>
+              <label class="switch-row">
+                <span class="switch">
+                  <input type="checkbox" id="socialBgMode" checked />
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </span>
+                <span class="switch-label">Run in background (tray) for message notifications</span>
+              </label>
+            </div>
+          </div>
+          <div id="socialReactRoot"><div class="mp-empty">Loading chat…</div></div>
+        </section>
+
+        <!-- ================= PLAYER ================= -->
+        <section class="page" id="page-player">
+          <header class="page-head">
+            <div>
+              <div class="eyebrow">Identity</div>
+              <h1 class="page-title">Player</h1>
+              <p class="page-sub" id="playerSub">Your skin, in 3D. Upload your own — it shows in-game.</p>
+            </div>
+          </header>
+          <div class="player-grid">
+            <div class="card player-stage-card">
+              <div class="player-stage" id="playerStage"></div>
+              <div class="player-anim-row" id="playerAnims">
+                <button class="chip is-active" data-anim="idle">Idle</button>
+                <button class="chip" data-anim="walk">Walk</button>
+                <button class="chip" data-anim="run">Run</button>
+                <button class="chip" data-anim="crouch">Crouch</button>
+              </div>
+            </div>
+            <div class="card">
+              <h3 class="card-title">Skin</h3>
+              <p class="card-sub" id="skinSourceLine">Loading…</p>
+              <div class="chips-row" id="skinModelRow">
+                <button class="chip is-active" data-model="classic">Classic</button>
+                <button class="chip" data-model="slim">Slim</button>
+              </div>
+              <div class="field-row">
+                <button class="btn btn-filled" id="btnUploadSkin" data-tip="Upload a 64×64 PNG skin">Upload skin</button>
+                <input type="file" id="skinFile" accept=".png,image/png" hidden />
+              </div>
+              <div class="hint">PNG, 64×64 recommended (64×32 legacy also works).</div>
+              <h3 class="card-title" style="margin-top:8px">Cape</h3>
+              <p class="card-sub" id="capeSourceLine">No cape uploaded.</p>
+              <div class="field-row">
+                <button class="btn btn-tonal" id="btnUploadCape" data-tip="Upload a 64×32 PNG cape">Upload cape</button>
+                <button class="btn btn-tonal btn-sm danger-ghost" id="btnRemoveCape" data-tip="Remove the cape" hidden>Remove</button>
+                <input type="file" id="capeFile" accept=".png,image/png" hidden />
+              </div>
+              <div class="hint">PNG, 64×32. Shows on the 3D back and in-game with your skin.</div>
+              <h3 class="card-title" style="margin-top:8px">Apply to instance</h3>
+              <p class="card-sub">Push your current skin and cape into one instance.</p>
+              <div class="field-row">
+                <div class="fancy-select" id="skinInstWrap" style="flex:1;min-width:180px"></div>
+                <button class="btn btn-filled btn-sm" id="btnApplySkinInst" data-tip="Apply skin + cape to this instance">Apply</button>
+              </div>
+              <div class="hint" id="skinApplyStatus"></div>
+              <div class="hint" id="skinStatus"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= LOGS ================= -->
+        <section class="page" id="page-logs">
+          <header class="page-head">
+            <div>
+              <div class="eyebrow">Diagnostics</div>
+              <h1 class="page-title" id="logTitle">Session log</h1>
+              <p class="page-sub">Live output from your game processes.</p>
+            </div>
+            <div class="row">
+              <div class="chips-row" id="logFilterRow">
+                <button class="chip is-active" data-logfilter="all">All</button>
+                <button class="chip" data-logfilter="error">Errors</button>
+                <button class="chip" data-logfilter="warn">Warnings</button>
+                <button class="chip" data-logfilter="info">Info</button>
+              </div>
+              <button class="btn btn-tonal" id="btnCopyLog" data-tip="Copy the whole log">Copy</button>
+              <button class="btn btn-tonal" id="btnClearLog" data-tip="Clear the log">Clear</button>
+            </div>
+          </header>
+          <pre class="console" id="console"><span class="console-empty">Nothing launched yet. Press Play on an instance and the output appears here.</span></pre>
+        </section>
+
+        <!-- ================= SETTINGS ================= -->
+        <section class="page" id="page-settings">
+          <header class="page-head">
+            <div>
+              <div class="eyebrow">Launcher</div>
+              <h1 class="page-title">Settings</h1>
+              <p class="page-sub">Java, performance, accounts, Discord and the treeclient data folder.</p>
+            </div>
+          </header>
+
+          <div class="settings-layout">
+            <aside class="settings-rail">
+              <nav class="settings-nav" id="settingsNav" role="tablist" aria-label="Settings sections">
+                <button class="settings-tab is-active" data-settings-tab="performance" role="tab">
+                  <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19a9 9 0 1 1 15 0"/><path d="M12 14.5 15.5 9"/><path d="M12 14.5h.01" stroke-width="2.4"/></g></svg><span>Performance</span>
+                </button>
+                <button class="settings-tab" data-settings-tab="java" role="tab">
+                  <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9.5h11V15a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10.5h1.4a2.6 2.6 0 0 1 0 5.2H16"/><path d="M8.2 2.8c0 1 .8 1.3.8 2.2M12.2 2.8c0 1 .8 1.3.8 2.2"/></g></svg><span>Java</span>
+                </button>
+                <button class="settings-tab" data-settings-tab="accounts" role="tab">
+                  <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.8"/><path d="M4.8 20.2c.9-3.6 3.8-5.2 7.2-5.2s6.3 1.6 7.2 5.2"/></g></svg><span>Accounts</span>
+                </button>
+                <button class="settings-tab" data-settings-tab="connect" role="tab">
+                  <svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M20.3 4.4a19.8 19.8 0 0 0-4.9-1.5l-.6 1.2a18.3 18.3 0 0 0-5.5 0L8.6 2.9a19.7 19.7 0 0 0-4.9 1.5C.5 9-.3 13.6.1 18.1a19.9 19.9 0 0 0 6 3l1.2-2a12.6 12.6 0 0 1-1.9-.9l.4-.3a13.4 13.4 0 0 0 12.1 0l.4.3c-.6.4-1.2.7-1.9.9l1.2 2a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.7zM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.5 8 10.5s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg><span>Connect</span>
+                </button>
+                <button class="settings-tab" data-settings-tab="storage" role="tab">
+                  <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 4.5-9 4.5-9-4.5z"/><path d="m3 12.3 9 4.5 9-4.5"/><path d="m3 16.8 9 4.5 9-4.5"/></g></svg><span>Storage</span>
+                </button>
+                <button class="settings-tab" data-settings-tab="theme" role="tab">
+                  <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2.2-1 2.2-2.1 0-.6-.3-1-.6-1.4-.3-.4-.6-.9-.6-1.4 0-1.2 1-2.1 2.2-2.1H17a4 4 0 0 0 4-4c0-3.9-4-7-9-7z"/><path d="M7.5 10.5h.01M12 7.8h.01M16.5 10.5h.01M8.6 14.8h.01" stroke-width="2.4"/></g></svg><span>Theme</span>
+                </button>
+                <button class="settings-tab" data-settings-tab="about" role="tab">
+                  <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11.2V16"/><path d="M12 7.8h.01" stroke-width="2.6"/></g></svg><span>About</span>
+                </button>
+                <button class="settings-tab" data-settings-tab="changelog" role="tab">
+                  <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 9.5A9 9 0 1 1 3 13.6"/><path d="M3.5 4.5v5h5"/><path d="M12 7.5V12l3 2"/></g></svg><span>Changelog</span>
+                </button>
+              </nav>
+            </aside>
+
+            <div class="settings-panels" id="settingsPanels">
+              <section class="settings-panel is-active" data-settings-panel="performance" role="tabpanel">
+                <div class="panel-head">
+                  <h2>Performance</h2>
+                  <p>Memory, window size and JVM arguments applied to every launch.</p>
+                </div>
+                <div class="settings-grid">
+                  <div class="card">
+                    <div class="card-head"><h3 class="card-title">Memory</h3><span class="tag">Allocated RAM</span></div>
+                    <p class="card-sub">Memory given to the game JVM. Instances can override it.</p>
+                    <div class="mem-grid">
+                      <input class="input" type="number" min="1024" max="32768" step="512" id="memInput" />
+                      <span class="mem-unit">MB</span>
+                    </div>
+                    <input class="slider" type="range" min="1024" max="16384" step="256" id="memSlider" />
+                    <div class="hint" id="memHint"></div>
+                    <h3 class="card-title" style="margin-top:6px">Window size</h3>
+                    <p class="card-sub">Initial resolution the game opens in.</p>
+                    <div class="fancy-select" id="resSelectWrap"></div>
+                  </div>
+
+                  <div class="card">
+                    <h3 class="card-title">JVM Arguments</h3>
+                    <p class="card-sub">Appended before the game class. Leave empty for defaults.</p>
+                    <textarea class="input textarea" id="jvmArgsInput" rows="3" placeholder="-XX:+UseG1GC -XX:+ParallelRefProcEnabled"></textarea>
+                  </div>
+
+                  <div class="card">
+                    <h3 class="card-title">Content updates</h3>
+                    <p class="card-sub">What happens when Play finds a newer build for an installed mod, texture pack, shader pack or datapack. Mods are only moved when proven compatible with the instance; packs are swapped file-for-file with the old copy kept.</p>
+                    <div class="opt-list" id="autoUpdateList"></div>
+                    <div class="hint" id="autoUpdateHint"></div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-panel" data-settings-panel="java" role="tabpanel" hidden>
+                <div class="panel-head">
+                  <h2>Java</h2>
+                  <p>Pick a runtime or let Tree Client provision one automatically.</p>
+                </div>
+                <div class="settings-grid">
+                  <div class="card">
+                    <div class="card-head"><h3 class="card-title">Java Runtime</h3><span class="tag">Automatic by default</span></div>
+                    <p class="card-sub">Pick a runtime, or leave everything on automatic.</p>
+                    <div class="fancy-select" id="javaSelectWrap"></div>
+                    <div class="field-row">
+                      <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="javaPathInput" placeholder="…or paste a custom path to java.exe" />
+                      <button class="btn btn-tonal" id="btnBrowseJava" data-tip="Pick a java.exe manually">Browse…</button>
+                      <button class="btn btn-tonal" id="btnDetectJava" data-tip="Scan this PC for Java">Detect</button>
+                    </div>
+                    <div class="hint" id="javaHint"></div>
+                  </div>
+
+                  <div class="card card-wide">
+                    <div class="card-head"><h3 class="card-title">Manual Java download</h3><span class="tag">Adoptium</span></div>
+                    <p class="card-sub">Every available Temurin JRE release. Pick a major version and store it inside your game folder.</p>
+                    <div class="java-version-grid" id="javaVersionGrid"><div class="hint">Loading versions…</div></div>
+                    <div class="create-progress" id="javaDlProgress" hidden>
+                      <div class="cp-row"><span id="javaDlLabel">Downloading Java…</span><span id="javaDlCount"></span></div>
+                      <div class="progress-track"><div class="progress-bar" id="javaDlBar"></div></div>
+                      <div class="cp-log" id="javaDlLog"></div>
+                    </div>
+                    <div class="hint" id="javaDlHint">Downloads come directly from Adoptium. Existing majors are marked installed.</div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-panel" data-settings-panel="accounts" role="tabpanel" hidden>
+                <div class="panel-head">
+                  <h2>Accounts</h2>
+                  <p>Sign-in providers used for skins, capes and servers.</p>
+                </div>
+                <div class="settings-grid">
+                  <div class="card">
+                    <h3 class="card-title">Ely.by account</h3>
+                    <p class="card-sub" id="elyStatusLine">Sign in with your Ely.by email and password for skins &amp; capes.</p>
+                    <div class="field-row">
+                      <button class="btn btn-tonal" id="btnManageAccounts" data-tip="Add or switch accounts">Manage accounts</button>
+                    </div>
+                  </div>
+
+                  <div class="card">
+                    <h3 class="card-title">Microsoft account</h3>
+                    <p class="card-sub" id="msStatusLine">Sign in with the Microsoft account that owns Minecraft for skins, capes and servers.</p>
+                    <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="msClientId" placeholder="Azure app client ID (optional — built-in default works)" />
+                    <div class="field-row">
+                      <button class="btn btn-filled" id="btnSaveMs">Save</button>
+                      <button class="btn btn-tonal" id="btnManageMs" data-tip="Add or switch accounts">Manage accounts</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-panel" data-settings-panel="connect" role="tabpanel" hidden>
+                <div class="panel-head">
+                  <h2>Connect</h2>
+                  <p>Rich Presence and automatic startup.</p>
+                </div>
+                <div class="settings-grid">
+                  <div class="card">
+                    <div class="card-head"><h3 class="card-title">Discord Rich Presence</h3><span class="tag">Built in</span></div>
+                    <p class="card-sub">Works on any PC with the Discord desktop app. The Tree Client application ID is built in — no setup required.</p>
+                    <label class="switch-row">
+                      <span class="switch">
+                        <input type="checkbox" id="discordEnabled" />
+                        <span class="switch-track"><span class="switch-thumb"></span></span>
+                      </span>
+                      <span class="switch-label">Enable Rich Presence</span>
+                    </label>
+                    <div class="hint" id="discordHint"></div>
+                  </div>
+
+                  <div class="card">
+                    <h3 class="card-title">Startup</h3>
+                    <p class="card-sub">Start Tree Client automatically when Windows boots.</p>
+                    <label class="switch-row">
+                      <span class="switch">
+                        <input type="checkbox" id="startupLaunch" />
+                        <span class="switch-track"><span class="switch-thumb"></span></span>
+                      </span>
+                      <span class="switch-label">Start Tree Client with Windows</span>
+                    </label>
+                  </div>
+
+                </div>
+              </section>
+
+              <section class="settings-panel" data-settings-panel="storage" role="tabpanel" hidden>
+                <div class="panel-head">
+                  <h2>Storage</h2>
+                  <p>Local data, releases and factory reset.</p>
+                </div>
+                <div class="settings-grid">
+                  <div class="card">
+                    <h3 class="card-title">treeclient data folder</h3>
+                    <p class="card-sub">Where all instances, game files and mods live.</p>
+                    <code class="path" id="dataRootPath"></code>
+                    <button class="btn btn-tonal" id="btnOpenData" data-tip="Open the treeclient folder">Open folder</button>
+                  </div>
+
+                  <div class="card card-wide">
+                    <div class="card-head"><h3 class="card-title">Game files migration</h3><span class="tag">Move or copy</span></div>
+                    <p class="card-sub">Move the whole game data folder — instances, shared files, runtimes, skins and servers — to another drive.</p>
+                    <div class="field-row">
+                      <input class="input" id="migrateDest" placeholder="Choose an empty destination folder…" readonly />
+                      <button class="btn btn-tonal" id="btnMigrateChoose" data-tip="Pick an empty folder">Browse…</button>
+                    </div>
+                    <div class="field-row">
+                      <button class="btn btn-filled" id="btnMigrateStart" data-tip="Copy, verify and switch folders">Migrate game files</button>
+                      <button class="btn btn-tonal" id="btnMigrateCancel" hidden>Cancel</button>
+                    </div>
+                    <div class="create-progress" id="migrateProgress" hidden>
+                      <div class="cp-row"><span id="migrateLabel">Preparing…</span><span id="migrateCount"></span></div>
+                      <div class="progress-track"><div class="progress-bar" id="migrateBar"></div></div>
+                      <div class="cp-log" id="migrateLog"></div>
+                    </div>
+                    <div class="hint" id="migrateHint">Close Minecraft and stop servers first. Every file is copied and verified, then the old folder is deleted completely.</div>
+                  </div>
+
+                  <div class="card">
+                    <h3 class="card-title">Updates</h3>
+                    <p class="card-sub">Tree Client updates itself from signed GitHub releases. Your instances, mods, accounts and settings are never touched.</p>
+                    <div class="up-rows">
+                      <div class="up-row"><span>Current version</span><b id="upCurVer">…</b></div>
+                      <div class="up-row"><span>Latest release</span><b id="upLatestVer">—</b></div>
+                    </div>
+                    <div class="field-row">
+                      <button class="btn btn-filled" id="btnCheckUpdates" data-tip="Ask GitHub for a newer signed release">Check for updates</button>
+                      <button class="btn btn-tonal" id="btnOpenReleases" data-tip="Open the releases page to download the latest version"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7.8 10.8 12 15l4.2-4.2"/><path d="M4 17.5v1.7A1.8 1.8 0 0 0 5.8 21h12.4A1.8 1.8 0 0 0 20 19.2v-1.7"/></g></svg></button>
+                    </div>
+                    <div class="hint" id="upStatusHint">Updates are signed and hash-verified before anything is installed.</div>
+                  </div>
+
+                  <div class="card card-danger">
+                    <h3 class="card-title">Reset launcher</h3>
+                    <p class="card-sub">Delete <b>everything</b>: all accounts, all instances with their worlds and mods, downloaded runtimes and settings. This cannot be undone.</p>
+                    <div class="field-row">
+                      <button class="btn btn-danger" id="btnResetAll" data-tip="Wipe all launcher data">Delete all data</button>
+                    </div>
+                    <div class="hint" id="resetHint"></div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-panel" data-settings-panel="theme" role="tabpanel" hidden>
+                <div class="panel-head">
+                  <h2>Theme colour</h2>
+                  <p>Pick one colour and the whole launcher takes it — buttons, highlights, panels, text and glows.</p>
+                </div>
+                <div class="settings-grid">
+                  <div class="card card-wide theme-card">
+                    <div class="card-head"><h3 class="card-title">Colours</h3><span class="tag" id="themeTagName">emerald</span></div>
+                    <p class="card-sub">The exact colour you pick becomes the accent — surfaces, containers and glows derive from it.</p>
+                    <div class="swatch-grid" id="themeSwatches"></div>
+                    <div class="theme-custom">
+                      <div class="theme-custom-head">
+                        <span class="theme-custom-title">Custom colour</span>
+                        <span class="hint" id="themeHint">Applied instantly and remembered for every launch.</span>
+                      </div>
+                      <div class="field-row theme-custom-row">
+                        <input type="color" class="color-well" id="themePicker" value="#79da9f" data-tip="Pick any colour" aria-label="Theme colour" />
+                        <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="themeHex" maxlength="7" placeholder="#79da9f" style="max-width:150px" />
+                        <button class="btn btn-filled" id="btnThemeApply" data-tip="Apply this colour">Apply</button>
+                        <button class="btn btn-tonal" id="btnThemeReset" data-tip="Back to Botanical Pulse (emerald)">Reset</button>
+                      </div>
+                    </div>
+                    <div class="theme-preview" id="themePreview" aria-hidden="true"></div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-panel" data-settings-panel="about" role="tabpanel" hidden>
+                <div class="panel-head">
+                  <h2>About</h2>
+                  <p>Tree Client 3.0 for Windows.</p>
+                </div>
+                <div class="settings-grid">
+                  <div class="card about-card">
+                    <div class="about-hero">
+                      <svg class="about-logo tree-mark" role="img" aria-label="Tree Client"><use href="#treeMark"/></svg>
+                      <div class="about-id">
+                        <div class="about-name-row">
+                          <h3 class="about-name">Tree Client</h3>
+                          <span class="badge client" id="aboutVersion">v3.0.0</span>
+                        </div>
+                        <p class="about-tag">Fast, local and private. Runs entirely on this PC.</p>
+                      </div>
+                    </div>
+                    <div class="is-info">
+                      <div id="aboutRuntime">Tree Client</div>
+                      <div class="is-info-sub" id="aboutEngine">Engine · starting…</div>
+                    </div>
+                    <p class="hint">Game files, mods, skins and worlds stay in the local treeclient folder.</p>
+                  </div>
+
+                  <div class="card">
+                    <h3 class="card-title">Developers</h3>
+                    <div class="dev-list">
+                      <div class="dev-row">
+                        <span class="dev-avatar">F</span>
+                        <div class="dev-meta"><b>Fisaw</b><i>Owner + project structure</i></div>
+                      </div>
+                      <div class="dev-row">
+                        <span class="dev-avatar">M</span>
+                        <div class="dev-meta"><b>Muse Spark 1.3</b><i>Main developer (contributor)</i></div>
+                      </div>
+                      <div class="dev-row">
+                        <span class="dev-avatar">D</span>
+                        <div class="dev-meta"><b>Deepseek V4.1 Flash</b><i>New update maker</i></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-panel" data-settings-panel="changelog" role="tabpanel" hidden>
+                <div class="panel-head">
+                  <h2>Changelog</h2>
+                  <p>What changed in recent versions.</p>
+                </div>
+                <div class="card changelog-card">
+                  <div class="changelog-head">
+                    <span class="badge client">v3.0.0</span>
+                    <span class="changelog-date">December 13, 2026</span>
+                  </div>
+                  <ul class="changelog-list">
+                    <li><b>Rebuilt native — one small fast exe.</b> The Electron shell and the separate backend process are gone. Tree Client is now a single Go + Wails application (16.5 MB), so it starts sooner, uses less memory, and every feature — instances, content, servers, Tree House chat — runs in-process.</li>
+                    <li><b>Creating an instance is three clear steps.</b> Pick a type first (Tree Client, Start from scratch, Optimized versions, Search modpack or Import modpack), then pick from the versions compatible with it, and the download starts with a full progress view — phase, counters, live log and summary chips.</li>
+                    <li><b>Material 3 Expressive design.</b> Tonal surfaces instead of drop shadows everywhere, expressive rounded shapes, a unified stroke icon set, springy button press motion, M3 switches/sliders/chips, and a pill-indicator navigation rail. No browser chrome leaks through: no native right-click menu, no Edge-style alert bars, no DevTools — confirmations are in-app dialogs.</li>
+                    <li><b>Log line numbers.</b> The Diagnostics log now numbers every line in a gutter, and Copy exports the numbers too, so a pasted log points at the exact line.</li>
+                    <li><b>Servers show their real state.</b> Cards and the dashboard now move through Starting (animated progress strip, button shows Starting…) and Running (Start disabled, card tinted), with live status correct from the first paint — including servers left running in the background.</li>
+                    <li><b>Faster everywhere it was measured.</b> Java detection reads each JDK's release file instead of launching a process per runtime (first scan 471 ms → 15 ms), version metadata is cached across launches, boot panels bind on idle time instead of blocking first paint, and session/instance/settings loads run in parallel. Play-to-spawn launcher overhead is now single-digit milliseconds; the rest is the game itself.</li>
+                    <li><b>Tree House identity fixed.</b> Signing now uses proper BIP-340 (the scheme every Nostr relay verifies), so handle claims and DMs are accepted by strict relays like Primal, incoming messages pass verification and reach the chat, and claiming a name completes in seconds instead of timing out on dead relays.</li>
+                    <li><b>Phantom launch failures fixed.</b> Version metadata written as bare argument strings no longer reads as "missing", natives are extracted from modern per-library entries, and the supplied crash-repair flow works against the files actually on disk.</li>
+                  </ul>
+                  <div class="changelog-head">
+                    <span class="badge client">v2.0.0</span>
+                    <span class="changelog-date">October 31, 2026</span>
+                  </div>
+                  <ul class="changelog-list">
+                    <li><b>The launcher opens in under a second.</b> Startup was measured at 4.2 s to the window and 5.9 s before the launcher was usable. It is now 0.9 s and 1.5 s. The 3D skin viewer (three.js) and the chat stack (React, emoji library) are no longer parsed before the interface appears — each arrives the first time its page is opened, or the moment a message actually comes in, so the badge still lights up. The heavy Nostr and Discord modules are likewise loaded after the window exists, and disk cleanup, server adoption and chat wiring no longer sit between the icon click and the first frame.</li>
+                    <li><b>Almost no idle cost.</b> Background networking, component updates, translate, Cast, autofill, extensions and site isolation are switched off inside the launcher process, and polling slows from every 4 s to every 20 s the moment the window is hidden or minimized. Idle CPU went from 3.5 % to about 0.8 % of one core, and the chat stack is never resident unless Tree House is in use.</li>
+                    <li><b>Any version starts sooner.</b> A mod jar is no longer read whole to find its 2 KB metadata: the launcher reads the end of the file, then only the entries it needs, and it opens nested jars only when a dependency genuinely looks missing. Verifying a 120-mod pack dropped from 2.4 s to 0.5 s, and because the report is cached by the folder's own fingerprint (name, size and modified time of every jar) the second check on the same Play costs nothing. Library and asset downloads now run 12 and 16 files at a time.</li>
+                    <li><b>Installs use far less memory.</b> Downloads stream to disk while they are hashed instead of being buffered whole, and shared-cache checks hash in chunks, so an install no longer holds a 40 MB client jar (times a dozen parallel files) in RAM. A first real install of 1.20.4 was verified end to end — jar, libraries, assets and version JSON all present — and a second instance of the same version took 4.3 s from the shared cache.</li>
+                    <li><b>Play is instant.</b> The available-updates check now runs in the background and is cached per instance, so pressing Play no longer waits on the network; the card flips to Starting immediately, and the skin sync no longer holds the launch.</li>
+                    <li><b>Minecraft settings are yours.</b> A new instance no longer opens on a low preset: render distance, graphics mode, particles, clouds, smooth lighting, mipmap levels and shader state are left exactly where Minecraft puts them. The launcher still writes its pure performance toggles (Sodium culling, ImmediatelyFast, ModernFix mixins, MoreCulling), which change no visual setting, and your own options.txt keys — keybinds included — survive every install.</li>
+                    <li><b>A claimed UID cannot be taken twice.</b> Before claiming a name the launcher now has to get an answer from the relays — "could not check" is never treated as "nobody has it". After publishing, the claim is read back and the name is only recorded once the relays confirm the earliest claim is yours, so a publish that silently failed cannot hand your name to the next person. Claims are re-published every 4 days instead of 20, so a live name never ages off the relays, and the owner shown to everyone is always the first claimant.</li>
+                    <li><b>Theme colour.</b> Settings → Theme has four Chroma palettes, a colour well and a hex field. The colour you pick is the colour the launcher takes: buttons, highlights, glows, the sidebar, the panels, the text and the window background all follow it, and a live preview shows the palette before you commit. A pick too dark or too dull to read is brightened to the nearest usable version of itself rather than replaced, a grey pick stays grey instead of inventing a hue, and the original jade is untouched. Applied instantly, remembered for every launch, and painted before the first frame so the splash never flashes the default colour.</li>
+                    <li><b>Cleaner Downloaded tab.</b> Source buttons belong to browsing, so they are gone from the Downloaded section, which now filters what is actually installed in this instance.</li>
+                    <li><b>Forge packs now work.</b> The Forge installer runs headless with a Java it accepts, so Forge modpacks install and launch instead of being refused.</li>
+                    <li><b>Full-screen create flow.</b> Creating an instance is one large sheet with nothing folded away: loader chips, the whole Minecraft version list and the modpack list are all inline. The pinned 1.21.11 box is gone from Start From Scratch and Optimized — both now pick from the real version list; Tree Client mode keeps its pin because its own jars are built for 1.21.11.</li>
+                    <li><b>Modpacks load on their own.</b> Opening From modpack immediately shows the popular Modrinth packs with a pack count, without a search first.</li>
+                    <li><b>Faster launch checks.</b> Each mod jar is read once per scan instead of once per metadata file, which is what the pre-launch compatibility gate walks on every launch.</li>
+                    <li><b>Tree Client's own mod is bundled.</b> The jar now ships inside the launcher itself: Tree Client mode copies <b>Tree.Client.jar</b> straight into the instance when it is created — no download, no cache and no network, so it installs even offline and always matches the build this launcher shipped with.</li>
+                    <li><b>Sidebar toggle.</b> One click collapses the sidebar to an icon rail and one click brings the labels back; the choice is remembered across launches.</li>
+                    <li><b>Text selection only in logs.</b> Interface text no longer highlights when you drag across it, while the session console, crash log, install log and chat log stay selectable so their content can still be copied.</li>
+                    <li><b>The update loop is gone.</b> A modpack records the version its jar declares (<b>0.8.14+mc1.21.11</b>) while Modrinth publishes that same file under a different string (<b>mc1.21.11-0.8.14-fabric</b>). The launcher compared the whole strings, so it saw an update that did not exist, installed the identical jar, and asked again on the next Play — Sodium, Lithium, Iris and Puzzle were measured doing exactly that. The build on disk is now recognised by its id, its file name or the version inside the published string, and only a build published <i>ahead</i> of it counts as newer.</li>
+                    <li><b>Nothing is offered that cannot be installed.</b> The pre-play check and the updater used two different definitions of "latest", which is how the same mods stayed on the list forever. Both now use one rule: same Minecraft, same loader, Java this instance has, stable before pre-release. A build needing Java 25 is no longer offered to an instance running Java 21, and a Forge build is never offered to a Fabric instance.</li>
+                    <li><b>Four more crash classes are caught first.</b> An update whose own metadata pins a Minecraft this instance is not, a mod built for the wrong loader, a mod demanding a newer Fabric Loader than the instance has, and a mod that requires a version of another mod newer than the one installed are all held back before the download finishes, with the reason in the log — the loader refuses all four, so the game would not have started.</li>
+                    <li><b>A refusal is remembered, not repeated.</b> What the safety checks turned down is noted per instance with its reason, so Play stops asking the same question; the note expires after a week and clears the moment a newer build appears. The dialog now lists those mods as held, with the reason, instead of leaving them looking ignored.</li>
+                    <li><b>Tree Client mod list.</b> The new <b>Armor Damage Tint</b> (Damage Tint PlusPlus) replaces the old project, and its jar is deleted from existing installs by its own mod id — the replacement declares a different id, so it is never the one removed. <b>Better Hurt Cam</b> is added. <b>Carpet</b> is no longer downloaded automatically; it is left alone on disk because Fabulously Optimized may ship it and other mods depend on it.</li>
+                    <li><b>Loader chips only offer versions that can be installed.</b> Fabric, Quilt, Forge and NeoForge each filter the version list by the builds they actually publish, so nothing is offered and then refused. Forge's list now comes from its maven metadata (every build ever published) instead of the promotions file, which had 31 versions missing. If a loader's build list cannot be fetched the picker says so and offers a retry rather than falling back to every Minecraft version, and switching loaders drops a version that has no build for the new one.</li>
+                    <li><b>NeoForge installs.</b> The NeoForge chip existed but every install failed with "not supported yet". It now downloads NeoForge's installer for the exact version and runs it headless like Forge, then launches the profile it wrote. NeoForge's own numbering also had a blind spot: <b>26.1.2.126</b> was read as Minecraft 26.1, which hid 26.1.1 and 26.1.2 from the picker.</li>
+                    <li><b>Tree Client has its own mod set.</b> The Tree Client create mode no longer installs Fabulously Optimized. It installs the 113-mod 1.21.11 Fabric profile the client ships with — every one of those jars was identified against Modrinth by its own SHA-512 and resolved to its project, so the launcher downloads the current published build of each from Modrinth and updates them like anything else. Only 1.21.11 on Fabric is offered, and the backend refuses any other version. <b>Flashback</b> is the exception: it is a 210 MB download, so the create sheet asks with a switch that is off by default instead of adding it silently.</li>
+                    <li><b>One version-agnostic mod.</b> <b>MixinTrace</b> declares <b>minecraft "*"</b> and works on every version, but its author stopped tagging new releases, so it has no 1.21.11 build on Modrinth. It is the only entry allowed to fall back to the newest Fabric build published, so the profile installs complete instead of quietly missing one jar.</li>
+                    <li><b>Tree Client's jar installs once, at creation.</b> <b>Tree.Client.jar</b> is copied out of the launcher into <b>mods</b> when a Tree Client instance is made; there is no update check afterwards. The write survives a locked or read-only file (Windows reports that as EPERM), retrying before it is called failed.</li>
+                    <li><b>A jar that cannot load is refused, not forced.</b> If the bundled jar demands newer Java than the instance runs, it is left out with the reason in the log rather than installed — the game is never handed a mod it cannot load.</li>
+                    <li><b>Auto-update on Play.</b> Pressing Play on an instance that has newer mod builds asks first: <i>Proceed to update mods</i>, <i>Not now</i>, or <i>Always update</i>. Always is remembered, so a shortcut or a later launch updates quietly and starts the game.</li>
+                    <li><b>Only updates that cannot break anything.</b> Every candidate build is downloaded to a hidden temp jar, read back for its own metadata, and the whole resulting mod set is simulated against the jars already on disk. Anything that would add a duplicate, a hard incompatibility, a missing dependency or a Java requirement this instance cannot meet is left on its current version and the reason is shown in the log.</li>
+                    <li><b>Proven, then verified.</b> Surviving updates are swapped atomically with the old jar backed up, the real mods folder is re-checked afterwards, and if it disagrees every file is restored from the backup before Minecraft is allowed to start.</li>
+                    <li><b>Three creation modes.</b> Start From Scratch stays a clean game; Optimized and Tree Client run the automatic pipeline. Scratch is still the default, so nothing installs mods you did not ask for.</li>
+                    <li><b>Fabulously Optimized foundation.</b> The release matching your exact Minecraft version is found dynamically, verified and installed — never a hardcoded pack, never a forced incompatible release.</li>
+                    <li><b>e4mc removed.</b> Identified from each jar's own mod id and deleted with a second confirmation, so a file that merely looks like e4mc is never touched.</li>
+                    <li><b>21 additional mods.</b> C2ME, Krypton, Ksyxis, VMP, Simple Voice Chat and the rest of the tuning list, each resolved to the newest stable build for your version.</li>
+                    <li><b>Compatibility engine.</b> Reads fabric.mod.json from every jar — including modules nested inside Fabric API — to resolve dependencies, duplicate ids, version-bounded breaks and corrupted downloads.</li>
+                    <li><b>Safe updates.</b> Mods are updated transactionally: verified in a temp file, backed up, swapped atomically, and restored automatically if the new build fails.</li>
+                    <li><b>Java 25 preferred.</b> Used when the game, loader and mods all accept it; otherwise the launcher falls back to the correct supported runtime and says why.</li>
+                    <li><b>Full-screen instance settings.</b> Every section is laid out inline — no dropdown menus and no collapsed panels, so each choice is visible at once.</li>
+                    <li><b>Java runtime selector.</b> Lists every runtime found on this PC plus the ones the launcher downloaded, with Automatic as the default and one-click downloads for Java 8 through 27. System Java is now detected correctly instead of being invisible.</li>
+                    <li><b>Fabric loader selector.</b> Every loader build published for the instance's Minecraft version, newest stable first; switching rebuilds the profile and keeps mods and worlds.</li>
+                    <li><b>Verify files.</b> Checks the client jar, libraries, asset index and every installed mod or pack, then re-downloads whatever is missing and reports what it fixed.</li>
+                    <li><b>Reset instance.</b> Re-download the game files while keeping worlds, resource packs, shader packs and mods — or wipe everything for a truly clean copy.</li>
+                    <li><b>Desktop shortcut.</b> One icon per instance that opens straight into Minecraft, and works while the launcher is already open.</li>
+                    <li><b>Correct icons.</b> The launcher executable and every desktop shortcut now show the TREE CLIENT mark instead of the old default icon.</li>
+                    <li><b>Crash forensics.</b> When Minecraft crashes, Tree Client reads the report and the instance's own jars and lists the likely causes ranked by confidence — duplicate or damaged mods, unmet dependencies, mixin conflicts, mods built for another version, Java or Fabric Loader mismatches, missing game files, memory limits and graphics-driver faults — each with the exact line it blamed and why.</li>
+                    <li><b>Working fix buttons.</b> Every cause carries a real action: Install a missing dependency, Update or Delete the blamed mod, switch Java, switch Fabric Loader, Repair files, fix memory or JVM flags, or launch in Safe Mode. Fix All applies only what is genuinely safe to automate, and backs up any jar it touches.</li>
+                    <li><b>Nothing is claimed fixed until it is checked.</b> After an action the launcher re-reads the instance — is the duplicate jar gone, does the dependency now exist, did the loader really move — and marks the cause Fixed or tells you it still needs you.</li>
+                    <li><b>Memorable UID.</b> Claim a short @name — 3-20 characters — and friends add you with it instead of a 63-character npub. The name is signed by your own key and published on the same relays, so it needs no server, and only you can claim or change it.</li>
+                    <li><b>File attachments.</b> Send any file type from Tree House. Files up to about 96 KB ride inside an encrypted chat event and arrive even if the other person is offline; anything larger transfers over a direct encrypted link between the two launchers, so no server ever holds it and there is no size cap.</li>
+                    <li><b>File previews.</b> Images show inline, other types show their icon, size and progress, and a received file can be opened or revealed on disk. Every transfer is checked against the sender's checksum before it becomes visible.</li>
+                    <li><b>Names follow the version.</b> The instance name updates with the version and mode you pick — <i>Tree Client 1.21.11</i>, <i>Optimized 1.20.1</i>, <i>World 1.19.4</i> — and stops once you type your own.</li>
+                    <li><b>Installation manifest.</b> Every instance records its mode, foundation, loader, Java, mods, versions, sources and skips in <b>ws-install.json</b>.</li>
+                    <li><b>Pre-launch gate.</b> An instance whose mods genuinely conflict is stopped before the JVM starts, with the exact reason and an explicit "launch anyway" choice.</li>
+                    <li><b>Crash recovery.</b> The crash dialog now compares the manifest with what is on disk and offers to restore the previous working mod versions.</li>
+                    <li><b>Download integrity.</b> Modrinth downloads are checked against their published SHA-512/SHA-256, with request timeouts, one retry and cancellation that never leaves half-written files.</li>
+                    <li><b>Independent instances.</b> Each instance keeps its own game files, mods, configs, loader, Java binding, manifest and backups; nothing mutable is shared.</li>
+                    <li><b>New interface.</b> Sidebar navigation, one graphite theme, and rebuilt pages, dialogs and lists.</li>
+                    <li><b>Settings sections.</b> Performance, Java, Accounts, Connect, Storage, About and Changelog, each with its own panel.</li>
+                    <li><b>First-run setup.</b> Welcome screen, a 40+ language selector, game folder choice, account setup and privacy acceptance.</li>
+                    <li><b>Game files migration.</b> Storage moves the whole game data folder to another drive, verifies every file, switches safely and deletes the old folder completely.</li>
+                    <li><b>Fullscreen loading.</b> The boot screen now fills the window instead of sitting in a boxed card.</li>
+                    <li><b>Instance actions.</b> Play/Stop, Content, Settings and Folder are on every instance card.</li>
+                    <li><b>Entrance motion.</b> Short fade/slide reveals for pages, cards, rows, sheets and toasts; honors reduced motion.</li>
+                    <li><b>Discord RPC.</b> Built-in application ID, client-ID field removed, toggle saves instantly, shorter presence text.</li>
+                    <li><b>Faster startup.</b> The splash no longer waits for Java scanning or the Mojang version list; both load after the UI is visible.</li>
+                    <li><b>Faster launches.</b> Java detection is cached and pre-warmed; skin/cape sync no longer holds the game for 2.5 seconds.</li>
+                    <li><b>JVM defaults.</b> G1 with parallel reference processing and a 200 ms pause target.</li>
+                    <li><b>Tree House privacy.</b> Friends-only messages on by default, a blocklist with Block/Unblock, and chat archiving.</li>
+                    <li><b>Tree House chats.</b> Typing indicators, group chats with friends, and WhatsApp-style sent/delivered/read ticks.</li>
+                    <li><b>Emoji picker.</b> Full Unicode emoji library grouped like WhatsApp.</li>
+                    <li><b>Manual Java.</b> Settings lists every available Adoptium release and downloads the selected version.</li>
+                    <li><b>Account heads.</b> Every account in the dropdown loads its own player head, including the selected one.</li>
+                    <li><b>Icons restored.</b> Navigation, buttons, cards, tabs and chat actions use their icons again; the brand, boot screen and taskbar icon keep the Tree mark.</li>
+                    <li><b>No auto-downloaded mods.</b> Creating an instance installs only the game, its loader and Java — mods, texture packs and shaders come from Content.</li>
+                    <li><b>Packaging.</b> Production build with ASAR for quicker loading; installer and portable exe.</li>
+                    <li><b>Fixes.</b> Empty log hint stays visible, account/dropdown menus and server cards are aligned.</li>
+                  </ul>
+                </div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="friends-rail">
+        <div class="friends-head">
+          <h2>FRIENDS</h2>
+        </div>
+        <div class="friends-list" id="friendsRailList">
+          <div class="friend-empty">Sign in to see your friends.</div>
+        </div>
+        <button class="friends-house" id="btnOpenTreeHouse" data-tip="Open Tree House chat">
+          <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.9-.9L3 20.2l1.1-4.6a8.5 8.5 0 1 1 16.9-4.1z"/><path d="M8.2 10.2h7.6M8.2 13.4h4.6"/></g></svg>
+          Open Tree House
+        </button>
+      </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SIGN IN ================= -->
+  <div class="overlay" id="signinOverlay">
+    <div class="signin-card">
+      <button class="icon-btn signin-back" id="btnCloseSignin" data-tip="Back"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      <svg class="signin-logo tree-mark" role="img" aria-label="Tree Client"><use href="#treeMark"/></svg>
+      <h2 class="signin-title">Welcome.</h2>
+      <p class="signin-sub">Pick an account to play with. You stay signed in until you sign out.</p>
+      <div class="acct-tabs" role="tablist">
+        <button class="acct-tab is-active" data-atab="offline">Offline</button>
+        <button class="acct-tab" data-atab="elyby">Ely.by</button>
+        <button class="acct-tab" data-atab="microsoft">Microsoft</button>
+      </div>
+      <div class="acct-pane" id="atab-offline">
+        <div class="signin-row">
+          <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="offlineUser" placeholder="Your offline username" maxlength="16" />
+          <button class="btn btn-filled" id="btnOffline" data-tip="Play without an account">Play offline</button>
+        </div>
+      </div>
+      <div class="acct-pane" id="atab-elyby" hidden>
+        <input class="input" id="elyUser" placeholder="Ely.by email or username" autocomplete="username" />
+        <input class="input" id="elyPass" type="password" placeholder="Ely.by password" autocomplete="current-password" />
+        <button class="btn btn-elyby" id="btnElyby" data-tip="Sign in with Ely.by (skins &amp; capes)">
+          <svg viewBox="0 0 24 24" class="ely-icon"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a2.2 2.2 0 1 1 0 4.4A2.2 2.2 0 0 1 12 5zm0 11.5c-2.3 0-4.3-1.2-5.5-3 0-1.8 3.7-2.7 5.5-2.7s5.5.9 5.5 2.7c-1.2 1.8-3.2 3-5.5 3z"/></svg>
+          <span>Sign in</span>
+        </button>
+        <div class="elyby-status" id="elybyStatus" hidden></div>
+      </div>
+      <div class="acct-pane" id="atab-microsoft" hidden>
+        <p class="ms-note">Sign in with the Microsoft account that owns Minecraft: Java Edition.</p>
+        <button class="btn btn-ms" id="btnMs" data-tip="Sign in with a Microsoft account">
+          <svg viewBox="0 0 24 24" class="ms-icon"><path fill="currentColor" d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zm9.5 0H21V21h-8.5z"/></svg>
+          <span>Sign in with Microsoft</span>
+        </button>
+        <div class="elyby-status" id="msStatus" hidden></div>
+        <button class="btn btn-tonal btn-sm" id="btnMsCancel" hidden>Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FIRST-RUN SETUP ================= -->
+  <div class="overlay setup-overlay" id="setupOverlay">
+    <div class="setup-shell">
+      <header class="setup-top">
+        <svg class="setup-logo tree-mark" role="img" aria-label="Tree Client"><use href="#treeMark"/></svg>
+        <span class="setup-brand">Tree <em>Client</em></span>
+        <nav class="setup-steps" id="setupSteps" aria-label="Setup steps">
+          <span data-setup-dot="welcome">Welcome</span>
+          <span data-setup-dot="language">Language</span>
+          <span data-setup-dot="folder">Folder</span>
+          <span data-setup-dot="account">Account</span>
+          <span data-setup-dot="privacy">Privacy</span>
+        </nav>
+        <button class="icon-btn setup-quit" id="setupQuit" data-tip="Close Tree Client"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      </header>
+
+      <div class="setup-body">
+        <section class="setup-step is-active" data-setup-step="welcome">
+          <svg class="setup-hero-logo tree-mark" role="img" aria-label="Tree Client"><use href="#treeMark"/></svg>
+          <h1 class="setup-title">Welcome to Tree Client</h1>
+          <p class="setup-sub">A quick setup before your first launch.</p>
+          <div class="setup-loadbar"><span></span></div>
+          <div class="setup-stage">Ready when you are.</div>
+          <button class="btn btn-filled setup-continue" id="setupWelcomeContinue">Continue</button>
+        </section>
+
+        <section class="setup-step" data-setup-step="language" hidden>
+          <h1 class="setup-title">Choose your language</h1>
+          <p class="setup-sub">New Minecraft instances open in this language.</p>
+          <div class="setup-field"><div class="fancy-select" id="setupLangWrap"></div></div>
+          <div class="hint" id="setupLangHint">Launcher menus use English for now.</div>
+        </section>
+
+        <section class="setup-step" data-setup-step="folder" hidden>
+          <h1 class="setup-title">Game files folder</h1>
+          <p class="setup-sub">Instances, shared files, skins, servers and runtimes are stored here.</p>
+          <code class="path setup-path" id="setupFolderPath"></code>
+          <div class="field-row setup-row">
+            <button class="btn btn-tonal" id="setupChooseFolder">Choose folder…</button>
+            <button class="btn btn-tonal" id="setupDefaultFolder">Use default</button>
+          </div>
+          <div class="hint" id="setupFolderHint">Choose an empty folder on any drive.</div>
+        </section>
+
+        <section class="setup-step" data-setup-step="account" hidden>
+          <h1 class="setup-title">Choose an account</h1>
+          <p class="setup-sub">Used for your player name, skins and online servers.</p>
+          <div class="acct-tabs setup-acct-tabs" id="setupAcctTabs">
+            <button class="acct-tab is-active" data-setup-atab="offline">Offline</button>
+            <button class="acct-tab" data-setup-atab="elyby">Ely.by</button>
+            <button class="acct-tab" data-setup-atab="microsoft">Microsoft</button>
+          </div>
+          <div class="setup-acct-pane" data-setup-apane="offline">
+            <div class="field-row">
+              <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="setupOfflineName" placeholder="Your offline username" maxlength="16" />
+              <button class="btn btn-filled" id="btnSetupOffline">Use offline</button>
+            </div>
+          </div>
+          <div class="setup-acct-pane" data-setup-apane="elyby" hidden>
+            <input class="input" id="setupElyUser" placeholder="Ely.by email or username" autocomplete="username" />
+            <input class="input" id="setupElyPass" type="password" placeholder="Ely.by password" autocomplete="current-password" />
+            <button class="btn btn-elyby" id="btnSetupElyby">Sign in with Ely.by</button>
+          </div>
+          <div class="setup-acct-pane" data-setup-apane="microsoft" hidden>
+            <button class="btn btn-ms" id="btnSetupMs">Sign in with Microsoft</button>
+          </div>
+          <div class="setup-status" id="setupAccountStatus">No account selected.</div>
+        </section>
+
+        <section class="setup-step" data-setup-step="privacy" hidden>
+          <h1 class="setup-title">Privacy &amp; policy</h1>
+          <div class="setup-policy" id="setupPolicy">
+            <p><b>Everything stays on this PC.</b> Instances, mods, worlds, skins and settings are stored in your local treeclient folder. There is no telemetry and your files are never uploaded.</p>
+            <p><b>Network requests.</b> Mojang provides game files and versions, Modrinth provides mods and modpacks, Adoptium provides Java. Discord is contacted only when Rich Presence is enabled; Tree House uses public Nostr relays. Ely.by and Microsoft are contacted only when you sign in.</p>
+            <p><b>Accounts.</b> Session tokens stay on this PC so you remain signed in. You can sign out from the account menu at any time.</p>
+            <p><b>Responsibility.</b> Minecraft assets, mods and third-party downloads keep their own licenses. Follow the Mojang EULA.</p>
+          </div>
+          <label class="switch-row setup-accept">
+            <span class="switch">
+              <input type="checkbox" id="setupPrivacy" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </span>
+            <span class="switch-label">I accept the privacy notes and the Mojang EULA.</span>
+          </label>
+        </section>
+      </div>
+
+      <footer class="setup-foot" id="setupFoot" hidden>
+        <button class="btn btn-tonal" id="setupBack" hidden>Back</button>
+        <div class="setup-foot-hint" id="setupFootHint"></div>
+        <button class="btn btn-filled" id="setupNext">Next</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ================= CREATE INSTANCE ================= -->
+  <div class="overlay" id="createOverlay">
+    <div class="sheet is-full">
+      <div class="sheet-head">
+        <div>
+          <div class="eyebrow">New</div>
+          <h2 class="sheet-title">Create an instance</h2>
+        </div>
+        <button class="icon-btn" id="btnCloseCreate" data-tip="Close"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      </div>
+
+      <div class="sheet-body">
+        <div id="createStepMode">
+          <div class="create-mode-list">
+            <button type="button" class="create-mode-card is-featured" data-create-step-mode="treeclient">
+              <span class="cmc-icon"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 7.5 9h2.8L7 13.5h3.6L8 18h8l-2.6-4.5H17L13.7 9h2.8z"/><path d="M12 18v3.5"/></g></svg></span>
+              <span class="cmc-txt"><span class="cmc-title">Tree Client</span><span class="cmc-sub">The full Tree Client set for 1.21.11 — ready to play.</span></span>
+              <span class="cmc-chev"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></g></svg></span>
+            </button>
+            <button type="button" class="create-mode-card" data-create-step-mode="scratch">
+              <span class="cmc-icon"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 21 7.7v8.6l-9 4.9-9-4.9V7.7z"/><path d="M3.2 7.8 12 12.6l8.8-4.8M12 12.5v8.6"/></g></svg></span>
+              <span class="cmc-txt"><span class="cmc-title">Start from scratch</span><span class="cmc-sub">Clean Minecraft + your loader. Add mods afterwards from Content.</span></span>
+              <span class="cmc-chev"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></g></svg></span>
+            </button>
+            <button type="button" class="create-mode-card" data-create-step-mode="optimized">
+              <span class="cmc-icon"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19a9 9 0 1 1 15 0"/><path d="M12 14.5 15.5 9"/><path d="M12 14.5h.01" stroke-width="2.4"/></g></svg></span>
+              <span class="cmc-txt"><span class="cmc-title">Optimized versions</span><span class="cmc-sub">Fabulously Optimized foundation plus compatible tuning mods.</span></span>
+              <span class="cmc-chev"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></g></svg></span>
+            </button>
+            <button type="button" class="create-mode-card" data-create-step-mode="modpack">
+              <span class="cmc-icon"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-3.8-3.8"/></g></svg></span>
+              <span class="cmc-txt"><span class="cmc-title">Search modpack</span><span class="cmc-sub">Browse thousands of packs on Modrinth, then pick a version.</span></span>
+              <span class="cmc-chev"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></g></svg></span>
+            </button>
+            <button type="button" class="create-mode-card" data-create-step-mode="import">
+              <span class="cmc-icon"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7.8 10.8 12 15l4.2-4.2"/><path d="M4 17.5v1.7A1.8 1.8 0 0 0 5.8 21h12.4A1.8 1.8 0 0 0 20 19.2v-1.7"/></g></svg></span>
+              <span class="cmc-txt"><span class="cmc-title">Import modpack</span><span class="cmc-sub">Install a .mrpack file from this PC as a new instance.</span></span>
+              <span class="cmc-chev"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></g></svg></span>
+            </button>
+          </div>
+        </div>
+
+        <div id="createStepPick" hidden>
+          <div class="create-step-head">
+            <button type="button" class="btn btn-tonal btn-sm" id="btnCreateBack" data-tip="Choose a different type">‹ Choose type</button>
+            <div class="create-step-titles">
+              <div class="create-step-title" id="createStepTitle">Choose a version</div>
+              <div class="create-step-sub" id="createStepSub"></div>
+            </div>
+          </div>
+        <div class="acct-tabs" id="createModeTabs" role="tablist" hidden>
+          <button class="acct-tab is-active" data-mode="scratch" data-tip="Clean game only — no mods installed">Start From Scratch</button>
+          <button class="acct-tab" data-mode="optimized" data-tip="Fabulously Optimized foundation + tuning mods">Optimized</button>
+          <button class="acct-tab" data-mode="treeclient" data-tip="Optimized plus the Tree Client mod (1.21.11)">Tree Client</button>
+          <button class="acct-tab" data-mode="modpack" data-tip="Download a Modrinth modpack">From modpack</button>
+          <button class="acct-tab" data-mode="import" data-tip="Import a local .mrpack file">Import</button>
+        </div>
+
+        <div class="icon-pick">
+          <div class="icon-pick-head">
+            <label class="lab">Instance icon <span class="lab-opt">(picked at random — choose your own)</span></label>
+            <button class="btn btn-tonal btn-sm" id="btnIconRandom" data-tip="Pick another icon at random">Shuffle</button>
+          </div>
+          <div class="icon-grid" id="createIconGrid" role="group" aria-label="Instance icon"></div>
+        </div>
+
+        <div id="cmode-fresh">
+          <label class="lab">Instance name</label>
+          <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="instName" placeholder="My survival world" maxlength="32" />
+
+          <div class="ver-box" id="verBoxMain" role="button" tabindex="0" hidden>
+            <div class="ver-box-txt">
+              <div class="ver-box-title"><span id="verBoxName">Minecraft 1.21.11</span> <span class="badge" id="verBoxLoader">FABRIC</span> <span class="badge client" id="verBoxClient">CLIENT</span></div>
+              <div class="ver-box-sub" id="verBoxSub">Tree Client profile + its own jars from GitHub</div>
+            </div>
+            <svg class="ver-box-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.8 4.8 4.8L19.5 7"/></g></svg>
+          </div>
+
+          <div id="createVerPick">
+            <label class="lab">Loader</label>
+            <div class="chips-row" id="createLoaderRow" role="group" aria-label="Mod loader">
+              <button class="chip is-active" data-loader="fabric">Fabric</button>
+              <button class="chip" data-loader="quilt">Quilt</button>
+              <button class="chip" data-loader="forge">Forge</button>
+              <button class="chip" data-loader="neoforge">NeoForge</button>
+              <button class="chip" data-loader="vanilla">Vanilla</button>
+            </div>
+            <label class="lab">Minecraft version <span class="lab-opt" id="createVerCount"></span></label>
+            <div class="mp-search">
+              <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="createVerSearch" placeholder="Search versions… (e.g. 1.20)" />
+            </div>
+            <div class="mp-results is-tall" id="createVerList"><div class="mp-empty">Loading versions…</div></div>
+          </div>
+
+          <div class="hint" id="createModeHint">Nothing is downloaded except the game, its loader and Java. Add mods yourself afterwards from Content.</div>
+
+          <div class="opt-panel" id="createOptimize" hidden>
+            <div class="opt-head">
+              <span class="opt-title">What will be installed</span>
+              <span class="opt-state" id="optState">Checking compatibility…</span>
+            </div>
+            <div class="opt-rows" id="optRows"></div>
+            <label class="switch-row" id="optFlashbackRow" hidden>
+              <span class="switch">
+                <input type="checkbox" id="optFlashback" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+              <span class="switch-label">Include <b>Flashback</b> — replay recording, ≈210 MB</span>
+            </label>
+            <div class="opt-note" id="optNote"></div>
+          </div>
+        </div>
+
+        <div id="cmode-modpack" hidden>
+          <label class="lab">Instance name <span class="lab-opt">(optional — defaults to the pack name)</span></label>
+          <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="mpName" placeholder="e.g. My modded world" maxlength="48" />
+
+          <label class="lab">Pack source</label>
+          <div class="chips-row" id="mpSourceRow" role="group" aria-label="Modpack source">
+            <button class="chip is-active" data-source="modrinth">Modrinth</button>
+          </div>
+
+          <label class="lab">Minecraft version <span class="lab-opt">(filters packs and pack versions)</span></label>
+          <div class="opt-list opt-list-wrap" id="mpMcList"></div>
+
+          <label class="lab">Popular packs <span class="lab-opt" id="mpCountLine">loading automatically…</span></label>
+          <div class="mp-search">
+            <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="mpSearch" placeholder="Search modpacks… (e.g. Better MC, Pixelmon)" />
+            <button class="btn btn-tonal" id="btnMpSearch" data-tip="Search this source">Search</button>
+          </div>
+          <div class="mp-results is-tall" id="mpResults"><div class="mp-empty">Loading modpacks…</div></div>
+          <div class="content-more" id="mpMore" hidden><button class="btn btn-tonal" id="btnMpMore">Show more packs</button></div>
+          <div id="mpVersionRow" hidden>
+            <label class="lab">Pack version to download <span class="lab-opt">(newest first)</span></label>
+            <div class="opt-list" id="mpVersionList"></div>
+            <div class="hint" id="mpVersionHint"></div>
+          </div>
+        </div>
+
+        <div id="cmode-import" hidden>
+          <label class="lab">Modpack file</label>
+          <div class="mp-search">
+            <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="mpFileLabel" placeholder="No file chosen" readonly />
+            <button class="btn btn-tonal" id="btnMpChoose" data-tip="Pick a .mrpack file">Browse…</button>
+          </div>
+          <div class="hint">Pick a Modrinth <b>.mrpack</b> (or .zip) from your PC. Tree Client installs the game, loader, all files and overrides as a new instance.</div>
+          <label class="lab">Instance name <span class="lab-opt">(optional — defaults to the pack name)</span></label>
+          <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="mpImportName" placeholder="e.g. My modded world" maxlength="48" />
+        </div>
+
+        </div>
+
+        <div id="createStepInstall" hidden>
+          <div class="install-summary" id="installSummary"></div>
+          <div class="create-progress" id="createProgress" hidden>
+            <div class="cp-row"><span id="cpLabel">Starting…</span><span id="cpCounter"></span></div>
+            <div class="progress-track"><div class="progress-bar" id="cpBar"></div></div>
+            <div class="cp-log" id="cpLog"></div>
+          </div>
+          <div class="install-actions">
+            <button class="btn btn-tonal" id="installBack" hidden data-tip="Back to the version list">‹ Back</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sheet-foot">
+        <div class="fs-hint" id="createVerdict">Game files, libraries and assets will be installed into the instance.</div>
+        <div class="sheet-actions">
+          <button class="btn btn-tonal" id="btnCancelCreate" hidden data-tip="Stop the download">Cancel</button>
+          <button class="btn btn-filled" id="btnCreate" data-tip="Download the game and create the instance">Download &amp; create</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= INSTANCE SETTINGS ================= -->
+  <div class="overlay" id="isOverlay">
+    <div class="sheet is-full">
+      <div class="sheet-head">
+        <div class="content-title-wrap">
+          <div>
+            <div class="eyebrow">Instance</div>
+            <h2 class="sheet-title">Instance settings</h2>
+          </div>
+          <span class="badge" id="isBadge"></span>
+        </div>
+        <button class="icon-btn" id="btnCloseIs" data-tip="Close"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      </div>
+
+      <div class="sheet-body is-body">
+        <section class="is-sec">
+          <div class="is-sec-head"><h3>General</h3><p>Name, memory and launch arguments for this instance only.</p></div>
+          <div class="is-grid">
+            <div class="is-field">
+              <label class="lab">Instance name</label>
+              <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="isName" maxlength="48" />
+            </div>
+            <div class="is-field">
+              <label class="lab">Memory <span class="lab-opt">(empty = global)</span></label>
+              <div class="mem-grid">
+                <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="isMemory" placeholder="e.g. 4096" />
+                <span class="mem-unit">MB</span>
+              </div>
+              <input class="slider" type="range" min="1024" max="16384" step="256" id="isMemSlider" />
+              <div class="hint" id="isMemHint"></div>
+            </div>
+          </div>
+          <div class="is-field is-field-wide">
+            <label class="lab">Instance icon</label>
+            <div class="icon-grid is-icon-grid" id="isIconGrid" role="group" aria-label="Instance icon"></div>
+          </div>
+          <label class="lab">Window size <span class="lab-opt">(pick one — empty = global)</span></label>
+          <div class="opt-list opt-list-wrap" id="isResList"></div>
+          <label class="lab">JVM arguments <span class="lab-opt">(empty = global)</span></label>
+          <textarea class="input textarea" id="isJvm" rows="2" placeholder="Leave empty to use the global JVM arguments"></textarea>
+        </section>
+
+        <section class="is-sec">
+          <div class="is-sec-head"><h3>Java runtime</h3><p>Which Java this instance runs on. Everything found on this PC is listed — nothing is hidden behind a menu.</p></div>
+          <div class="opt-list" id="isJavaList"><div class="mp-empty">Scanning for Java…</div></div>
+          <div class="is-sub">
+            <span class="is-sub-label">Download another runtime</span>
+            <div class="opt-list opt-list-wrap" id="isJavaDlList"></div>
+          </div>
+          <div class="field-row">
+            <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="isJavaManual" placeholder="…or paste a path to java.exe" />
+            <button class="btn btn-tonal" id="btnIsJavaPath" data-tip="Browse for java.exe">Browse…</button>
+            <button class="btn btn-filled" id="btnIsJavaUse" data-tip="Use the typed path">Use path</button>
+          </div>
+          <div class="hint" id="isJavaHint"></div>
+        </section>
+
+        <section class="is-sec">
+          <div class="is-sec-head"><h3>Mod loader</h3><p>Every loader build published for this Minecraft version. Switching rebuilds the instance profile; your mods and worlds stay.</p></div>
+          <div class="opt-list" id="isLoaderList"><div class="mp-empty">Loading loader builds…</div></div>
+          <div class="hint" id="isLoaderHint"></div>
+        </section>
+
+        <section class="is-sec">
+          <div class="is-sec-head"><h3>Files</h3><p>Checks the client jar, libraries, assets and installed content, then re-downloads anything that is missing.</p></div>
+          <div class="row-wrap">
+            <button class="btn btn-tonal" id="btnIsVerify" data-tip="Check files and re-download what is missing">Verify files</button>
+            <button class="btn btn-tonal" id="btnIsOpenFolder" data-tip="Open the instance folder">Open folder</button>
+            <button class="btn btn-tonal" id="btnIsExport" data-tip="Export this instance as a .mrpack modpack">Export modpack</button>
+          </div>
+          <div class="is-stat" id="isFilesStat"></div>
+          <div class="opt-list opt-list-tight" id="isFilesList" hidden></div>
+          <div class="cp-log is-log" id="isLog"></div>
+        </section>
+
+        <section class="is-sec">
+          <div class="is-sec-head"><h3>Desktop shortcut</h3><p>One icon on the desktop that opens straight into this instance — no launcher window in between.</p></div>
+          <div class="row-wrap">
+            <button class="btn btn-filled" id="btnIsShortcut" data-tip="Create a desktop shortcut that plays this instance">Create shortcut</button>
+            <button class="btn btn-tonal" id="btnIsShortcutRemove" data-tip="Remove the shortcut" hidden>Remove shortcut</button>
+          </div>
+          <div class="hint" id="isShortcutHint">No shortcut on the desktop yet.</div>
+        </section>
+
+        <section class="is-sec is-sec-danger">
+          <div class="is-sec-head"><h3>Reset</h3><p>Deletes the instance's game files and downloads them again. Use it when something is broken and verifying did not help.</p></div>
+          <div class="row-wrap">
+            <button class="btn btn-tonal" id="btnIsReset" data-tip="Re-download the game and loader, keeping worlds, packs and mods">Reset game files</button>
+            <button class="btn btn-danger" id="btnIsResetAll" data-tip="Re-download everything and delete worlds, packs and mods too">Reset everything</button>
+          </div>
+          <div class="hint">“Reset game files” keeps your worlds, resource packs, shader packs and installed mods.</div>
+        </section>
+
+        <div class="is-info" id="isInfo"></div>
+        <div class="hint" id="isStatus"></div>
+      </div>
+
+      <div class="sheet-foot sheet-foot-wrap">
+        <div class="fs-hint">Per-instance values override the global Settings.</div>
+        <div class="sheet-actions">
+          <button class="btn btn-filled" id="btnIsSave" data-tip="Save instance settings">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= CONTENT PANEL ================= -->
+  <div class="overlay" id="contentOverlay">
+    <div class="sheet content-sheet">
+      <div class="sheet-head">
+        <div class="content-title-wrap">
+          <div>
+            <div class="eyebrow">Content</div>
+            <h2 class="sheet-title" id="contentInstName">Content</h2>
+          </div>
+          <span class="badge" id="contentInstBadge"></span>
+        </div>
+        <button class="icon-btn" id="btnCloseContent" data-tip="Close"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      </div>
+
+      <div class="content-tabs" id="contentTabs">
+        <button class="ctab is-active" data-type="mods" data-tip="Gameplay mods (Fabric/Forge)"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 21 7.7v8.6l-9 4.9-9-4.9V7.7z"/><path d="M3.2 7.8 12 12.6l8.8-4.8M12 12.5v8.6"/></g></svg> Mods</button>
+        <button class="ctab" data-type="texture" data-tip="Texture / resource packs"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4.8 17.8 4.7-4.7 3 3 4.2-4.2 2.8 2.8"/></g></svg> Texture Packs</button>
+        <button class="ctab" data-type="shader" data-tip="Shader packs (needs Iris or Sodium)"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l1.7 4.8 4.8 1.7-4.8 1.7L12 17l-1.7-4.8-4.8-1.7 4.8-1.7z"/><path d="M18.2 15.6l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></g></svg> Shader Packs</button>
+        <button class="ctab" data-type="datapack" data-tip="Data packs (copy into your world folder)"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v13c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8v-13"/><path d="M4 12c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8"/></g></svg> Data Packs</button>
+        <button class="ctab" data-type="downloaded" data-tip="Mods and packs already in this instance"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7.8 10.8 12 15l4.2-4.2"/><path d="M4 17.5v1.7A1.8 1.8 0 0 0 5.8 21h12.4A1.8 1.8 0 0 0 20 19.2v-1.7"/></g></svg> Downloaded</button>
+      </div>
+
+      <div class="dl-tools" id="dlTools" hidden>
+        <div class="chips-row" id="dlFilterChips">
+          <button class="chip is-active" data-filter="all">All</button>
+          <button class="chip" data-filter="mods">Mods</button>
+          <button class="chip" data-filter="texture">Texture Packs</button>
+          <button class="chip" data-filter="updates">Updates</button>
+        </div>
+        <button class="btn btn-tonal btn-sm" id="btnDlRefresh" data-tip="Rescan the instance folders">Refresh</button>
+      </div>
+
+      <div class="content-source" id="contentSourceRow" role="group" aria-label="Content source">
+        <button class="chip is-active" data-source="modrinth" data-tip="Modrinth — open-source projects">Modrinth</button>
+      </div>
+
+      <div class="content-source-hint" id="contentSourceHint"></div>
+
+      <div class="content-search">
+        <svg class="search-ico" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-3.8-3.8"/></g></svg>
+        <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input search-input" id="contentSearch" placeholder="Search Modrinth for this instance…" />
+        <button class="btn btn-tonal btn-sm" id="btnContentOpenFolder" data-tip="Open this content folder">Open folder</button>
+      </div>
+
+      <div class="content-grid rows" id="contentGrid">
+        <div class="content-loading">Loading from Modrinth…</div>
+      </div>
+      <div class="content-more" id="contentMore" hidden><button class="btn btn-tonal" id="btnMoreResults">Show more</button></div>
+
+      <div class="dl-drawer" id="dlDrawer" hidden>
+        <div class="dl-head"><span class="dl-title">Installing</span><span class="dl-count" id="dlCount"></span></div>
+        <div class="dl-files" id="dlFiles"></div>
+        <div class="progress-track"><div class="progress-bar" id="dlBar"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SCREENSHOTS ================= -->
+  <div class="overlay" id="shotsOverlay">
+    <div class="sheet shots-sheet">
+      <div class="sheet-head">
+        <div class="content-title-wrap">
+          <div>
+            <div class="eyebrow">Screenshots</div>
+            <h2 class="sheet-title" id="shotsInstName">Screenshots</h2>
+          </div>
+          <span class="badge" id="shotsCountBadge">0</span>
+        </div>
+        <button class="icon-btn" id="btnCloseShots" data-tip="Close"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      </div>
+
+      <div class="shots-tools">
+        <div class="shots-selinfo" id="shotsSelInfo">No screenshots selected</div>
+        <div class="shots-btns">
+          <button class="btn btn-tonal btn-sm" id="btnShotsSelectAll" data-tip="Select every screenshot">Select all</button>
+          <button class="btn btn-tonal btn-sm" id="btnShotsClear" data-tip="Clear the selection" disabled>Clear</button>
+          <button class="btn btn-danger btn-sm" id="btnShotsDelete" data-tip="Delete the selected screenshots" disabled>Delete selected</button>
+          <button class="btn btn-tonal btn-sm" id="btnShotsFolder" data-tip="Open the screenshots folder">Open folder</button>
+          <button class="btn btn-tonal btn-sm" id="btnShotsRefresh" data-tip="Rescan the folder">Refresh</button>
+        </div>
+      </div>
+
+      <div class="shots-grid" id="shotsGrid"></div>
+    </div>
+
+    <!-- full-frame viewer: the tapped tile grows into the picture, the
+         gallery recedes and blurs behind it, the same curve plays backwards
+         on close -->
+    <div class="shot-viewer" id="shotViewer" role="dialog" aria-modal="true" aria-label="Screenshot">
+      <div class="shot-viewer-scrim" id="svScrim"></div>
+      <img class="sv-ambient" id="svAmbient" alt="" aria-hidden="true" />
+      <div class="shot-viewer-card" id="svCard">
+        <img class="sv-img sv-thumb" id="svThumb" alt="" />
+        <img class="sv-img sv-full" id="svFull" alt="" />
+      </div>
+      <div class="sv-ui" id="svUI">
+        <div class="sv-top">
+          <div class="sv-title">
+            <span class="sv-name" id="svName"></span>
+            <span class="sv-date" id="svDate"></span>
+          </div>
+          <div class="sv-actions">
+            <button class="sv-btn" id="svReveal" data-tip="Show this file in Explorer" aria-label="Show in folder">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 18.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4.4l2 2.5h6.6a2 2 0 0 1 2 2z"/></g></svg>
+            </button>
+            <button class="sv-btn" id="svClose" data-tip="Close" aria-label="Close">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+          </div>
+        </div>
+        <div class="sv-nav" id="svNav">
+          <button class="sv-nav-btn" id="svPrev" data-tip="Previous (←)" aria-label="Previous screenshot">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 6-6 6 6 6"/></g></svg>
+          </button>
+          <span class="sv-counter" id="svCounter"></span>
+          <button class="sv-nav-btn" id="svNext" data-tip="Next (→)" aria-label="Next screenshot">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6 6 6-6 6"/></g></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= CREATE SERVER WIZARD ================= -->
+  <div class="overlay" id="srvCreateOverlay">
+    <div class="sheet srv-sheet">
+      <div class="sheet-head">
+        <div>
+          <div class="eyebrow">Host</div>
+          <h2 class="sheet-title">Create server</h2>
+        </div>
+        <button class="icon-btn" id="btnCloseSrvCreate" data-tip="Close"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      </div>
+      <div class="srv-steps" id="srvSteps"></div>
+      <div class="sheet-body">
+        <div class="srv-pane" data-pane="name">
+          <label class="lab">Server name</label>
+          <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="srvName" placeholder="My Survival Server" maxlength="48" />
+          <div class="hint">Add a name for your server — <b>.treeclient</b> is added to its folder automatically.</div>
+          <label class="lab">Preferred player region <span class="lab-opt">(label only — the server runs on your PC)</span></label>
+          <div class="chips-row srv-regions" id="srvRegionRow"></div>
+          <label class="switch-row">
+            <span class="switch">
+              <input type="checkbox" id="srvStopOnClose" checked />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </span>
+            <span class="switch-label">Stop server when the launcher closes</span>
+          </label>
+          <div class="hint">Untick to keep the server running in the background after Tree Client exits.</div>
+        </div>
+        <div class="srv-pane" data-pane="software" hidden>
+          <label class="lab">Server loader</label>
+          <div class="chips-row srv-regions" id="srvLoaderRow">
+            <button class="chip is-active" data-loader="vanilla" data-tip="Plain Mojang server — just works">Vanilla</button>
+            <button class="chip" data-loader="fabric" data-tip="Fabric server with mod support">Fabric</button>
+            <button class="chip" data-loader="paper" disabled data-tip="Coming soon">Paper · soon</button>
+            <button class="chip" data-loader="purpur" disabled data-tip="Coming soon">Purpur · soon</button>
+            <button class="chip" data-loader="forge" disabled data-tip="Coming soon">Forge · soon</button>
+            <button class="chip" data-loader="neoforge" disabled data-tip="Coming soon">NeoForge · soon</button>
+          </div>
+          <div class="hint">Paper, Purpur, Forge and NeoForge support are <b>coming soon</b> — stay tuned.</div>
+          <label class="lab">Minecraft version</label>
+          <div class="fancy-select" id="srvVersionWrap"></div>
+          <div class="hint" id="srvVersionHint">Newest release is picked automatically — change it any time.</div>
+        </div>
+        <div class="srv-pane" data-pane="resources" hidden>
+          <div class="is-info" id="srvHwLine">Detecting your PC…</div>
+          <label class="lab">Server RAM <span class="lab-opt" id="srvRamVal"></span></label>
+          <input class="slider" type="range" min="1024" max="8192" step="256" id="srvRamSlider" />
+          <div class="hint" id="srvRamHint"></div>
+          <label class="lab">Max players <span class="lab-opt" id="srvPlayersVal"></span></label>
+          <input class="slider" type="range" min="2" max="40" step="1" id="srvPlayersSlider" />
+          <div class="field-row">
+            <div style="flex:1;min-width:120px"><label class="lab">View distance</label><input class="input" type="number" min="2" max="32" id="srvViewInput" /></div>
+            <div style="flex:1;min-width:120px"><label class="lab">Simulation</label><input class="input" type="number" min="2" max="16" id="srvSimInput" /></div>
+            <div style="flex:1;min-width:120px"><label class="lab">Port</label><input class="input" type="number" min="1024" max="65535" id="srvPortInput" value="25565" /></div>
+          </div>
+          <div class="hint" id="srvPortHint"></div>
+        </div>
+        <div class="srv-pane" data-pane="review" hidden>
+          <div class="is-info" id="srvReviewBox"></div>
+          <label class="lab">Server message (MOTD)</label>
+          <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="srvMotd" maxlength="80" />
+          <label class="switch-row">
+            <span class="switch">
+              <input type="checkbox" id="srvEula" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </span>
+            <span class="switch-label">I agree to the <a class="link" id="lnkEula">Mojang EULA</a></span>
+          </label>
+          <label class="switch-row">
+            <span class="switch">
+              <input type="checkbox" id="srvOnlineMode" checked />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </span>
+            <span class="switch-label">Online mode (Mojang login required to join)</span>
+          </label>
+          <div class="hint">Off for Ely.by / offline players — preset from your account, change freely.</div>
+          <div class="create-progress" id="srvCreateProgress" hidden>
+            <div class="cp-row"><span id="srvCpLabel">Starting…</span><span id="srvCpCounter"></span></div>
+            <div class="progress-track"><div class="progress-bar" id="srvCpBar"></div></div>
+            <div class="cp-log" id="srvCpLog"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <div class="fs-hint" id="srvStepHint">Files stay on this PC — nothing is uploaded anywhere.</div>
+        <div class="sheet-actions">
+          <button class="btn btn-tonal" id="btnSrvBack" data-tip="Previous step">Back</button>
+          <button class="btn btn-tonal" id="btnSrvCancelCreate" hidden data-tip="Stop the install">Cancel</button>
+          <button class="btn btn-filled" id="btnSrvNext" data-tip="Continue">Next</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SERVER DASHBOARD ================= -->
+  <div class="overlay" id="srvDashOverlay">
+    <div class="sheet srv-sheet srv-dash">
+      <div class="sheet-head">
+        <div class="content-title-wrap">
+          <span class="srv-dot" id="srvDashDot"></span>
+          <h2 class="sheet-title" id="srvDashName">Server</h2>
+          <span class="badge" id="srvDashBadge"></span>
+        </div>
+        <button class="icon-btn" id="btnCloseSrvDash" data-tip="Close"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      </div>
+      <div class="content-tabs" id="srvDashTabs">
+        <button class="ctab is-active" data-stab="overview">Overview</button>
+        <button class="ctab" data-stab="console">Console</button>
+        <button class="ctab" data-stab="players">Players</button>
+        <button class="ctab" data-stab="files">Files</button>
+        <button class="ctab" data-stab="settings">Settings</button>
+        <button class="ctab" data-stab="backups">Backups</button>
+        <button class="ctab" data-stab="share">Share</button>
+      </div>
+      <div class="sheet-body srv-dash-body">
+        <div class="srv-pane" data-spane="overview">
+          <div class="srv-statgrid" id="srvStatGrid"></div>
+          <div class="is-info" id="srvAddrLine">—</div>
+          <div class="field-row">
+            <button class="btn btn-filled btn-sm" id="btnSrvStart" data-tip="Start the server">Start</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvStop" data-tip="Graceful stop (sends stop)">Stop</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvRestart" data-tip="Stop then start">Restart</button>
+            <button class="btn btn-tonal btn-sm danger-ghost" id="btnSrvKill" data-tip="Force kill (emergency only)">Kill</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvTps" data-tip="Ask a Paper/Purpur server for TPS">TPS</button>
+          </div>
+          <label class="switch-row">
+            <span class="switch">
+              <input type="checkbox" id="srvDashEula" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </span>
+            <span class="switch-label">Mojang EULA accepted</span>
+          </label>
+          <label class="switch-row">
+            <span class="switch">
+              <input type="checkbox" id="srvDashStopOnClose" checked />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </span>
+            <span class="switch-label">Stop server when the launcher closes</span>
+          </label>
+          <div class="hint" id="srvDashMsg"></div>
+        </div>
+        <div class="srv-pane" data-spane="console" hidden>
+          <div class="mp-search">
+            <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="srvConsoleSearch" placeholder="Search console…" />
+            <button class="btn btn-tonal btn-sm" id="btnSrvConsoleCopy" data-tip="Copy console">Copy</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvConsoleClear" data-tip="Clear view">Clear</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvLogSave" data-tip="Download latest.log">Save</button>
+          </div>
+          <pre class="console srv-console" id="srvConsole"></pre>
+          <div class="mp-search">
+            <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="srvCmdInput" placeholder="Server command… (e.g. say Hello)" maxlength="500" />
+            <button class="btn btn-filled btn-sm" id="btnSrvSendCmd" data-tip="Send command">Send</button>
+          </div>
+        </div>
+        <div class="srv-pane" data-spane="players" hidden>
+          <label class="lab">Online now</label>
+          <div class="mp-results no-anim" id="srvOnlineList"><div class="mp-empty">Server is offline.</div></div>
+          <label class="lab">Whitelist</label>
+          <div class="mp-search">
+            <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="srvWlName" placeholder="Player name" maxlength="16" />
+            <button class="btn btn-tonal btn-sm" id="btnSrvWlAdd" data-tip="whitelist add">Add</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvWlToggle" data-tip="whitelist on/off">On/Off</button>
+          </div>
+          <div class="mp-results no-anim" id="srvWlList"></div>
+          <label class="lab">Operators &amp; bans</label>
+          <div class="mp-results no-anim" id="srvOpsList"></div>
+        </div>
+        <div class="srv-pane" data-spane="files" hidden>
+          <div class="mp-search">
+            <input autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input" id="srvFilePath" value="." />
+            <button class="btn btn-tonal btn-sm" id="btnSrvFileGo" data-tip="Open path">Go</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvFolderOpen" data-tip="Open in Explorer">Folder</button>
+          </div>
+          <div class="mp-results" id="srvFileList"></div>
+          <div id="srvFileEditor" hidden>
+            <label class="lab" id="srvEditName"></label>
+            <textarea class="input textarea srv-editor" id="srvEditText" rows="12"></textarea>
+            <div class="field-row">
+              <button class="btn btn-filled btn-sm" id="btnSrvFileSave" data-tip="Save file">Save</button>
+              <button class="btn btn-tonal btn-sm danger-ghost" id="btnSrvFileDel" data-tip="Delete file">Delete</button>
+            </div>
+          </div>
+        </div>
+        <div class="srv-pane" data-spane="settings" hidden>
+          <div class="card">
+            <h3 class="card-title">Identity</h3>
+            <p class="card-sub">Logo shows in everyone's multiplayer list. Name and port apply instantly (port needs a restart).</p>
+            <div class="srv-identity">
+              <img id="srvIconPrev" class="srv-icon" alt="Server logo" />
+              <div class="field-row">
+                <button class="btn btn-tonal btn-sm" id="btnSrvIconUp" data-tip="Upload a 64×64 PNG logo">Upload logo</button>
+                <button class="btn btn-tonal btn-sm danger-ghost" id="btnSrvIconDel" data-tip="Remove the logo">Remove</button>
+                <input type="file" id="srvIconFile" accept=".png,image/png" hidden />
+              </div>
+            </div>
+            <div class="field-row">
+              <div style="flex:2;min-width:160px"><label class="lab">Server name</label><input class="input" id="srvNameInput" maxlength="48" /></div>
+              <div style="flex:1;min-width:110px"><label class="lab">Port</label><input class="input" type="number" min="1024" max="65535" id="srvPortInput2" /></div>
+            </div>
+            <div class="field-row">
+              <button class="btn btn-filled btn-sm" id="btnSrvIdentitySave" data-tip="Save name and port">Save identity</button>
+            </div>
+            <div class="hint" id="srvIdentityMsg"></div>
+          </div>
+          <div class="settings-grid" id="srvSettingsGrid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))"></div>
+          <div class="field-row">
+            <button class="btn btn-filled btn-sm" id="btnSrvSettingsSave" data-tip="Save server.properties">Save settings</button>
+          </div>
+          <div class="hint">Some changes need a restart — the dashboard tells you when the server is online.</div>
+        </div>
+        <div class="srv-pane" data-spane="backups" hidden>
+          <div class="field-row">
+            <button class="btn btn-filled btn-sm" id="btnSrvBackupNow" data-tip="Back up now (stays on this PC)">Back up now</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvWorldReset" data-tip="Delete world folders (server must be stopped)">Reset world</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvWorldImport" data-tip="Copy a world folder in">Import folder</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvWorldImportZip" data-tip="Add a manually downloaded world .zip">Import .zip</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvWorldExport" data-tip="Zip the world into backups">Export world</button>
+          </div>
+          <div class="mp-results" id="srvBackupList"></div>
+        </div>
+        <div class="srv-pane" data-spane="share" hidden>
+          <div class="is-info" id="srvShareBox">—</div>
+          <div class="field-row">
+            <button class="btn btn-tonal btn-sm" id="btnSrvCopyAddr" data-tip="Copy the join address">Copy address</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvCopyIp" data-tip="Copy just the join IP">Copy IP</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvCopyInvite" data-tip="Copy a shareable invite">Copy invite</button>
+          </div>
+          <div class="is-info" id="srvDiagBox">Connection check runs when you open Share…</div>
+          <div class="field-row">
+            <button class="btn btn-tonal btn-sm" id="btnSrvDiagRetest" data-tip="Re-run the connection check">Retest connection</button>
+          </div>
+          <div class="is-info" id="srvNetBox">Checking network…</div>
+          <div class="is-info" id="srvUpnpBox">Public join: checking…</div>
+          <div class="field-row">
+            <button class="btn btn-tonal btn-sm" id="btnSrvUpnpOn" data-tip="Map the port on your router via UPnP">Enable public join</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvUpnpOff" data-tip="Remove the router port mapping">Disable</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvFwAdd" data-tip="Add a Windows Firewall rule (asks first, needs admin)">Allow through firewall</button>
+            <button class="btn btn-tonal btn-sm" id="btnSrvProxyFix" data-tip="Install missing Via plugins so older clients can join">Cross-version joins</button>
+          </div>
+          <div class="hint">Friends on your Wi-Fi join with the local address. Anyone further away needs port forwarding on your router — Tree Client never changes router or firewall settings by itself.</div>
+          <label class="switch-row">
+            <span class="switch">
+              <input type="checkbox" id="srvDashLanCast" checked />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </span>
+            <span class="switch-label">Show on LAN (friends see it in multiplayer scans)</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+
+  <!-- ================= CRASH REPORT ================= -->
+
+  <div class="overlay" id="updateOverlay">
+    <div class="sheet is-full">
+      <div class="sheet-head">
+        <div class="content-title-wrap">
+          <div>
+            <div class="eyebrow">Before you play</div>
+            <h2 class="sheet-title">Content updates</h2>
+          </div>
+          <span class="badge" id="upBadge"></span>
+        </div>
+        <button class="icon-btn" id="btnCloseUpdate" data-tip="Close and stay on the current versions"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      </div>
+      <div class="sheet-body is-body">
+        <section class="is-sec">
+          <div class="is-sec-head">
+            <h3>Updates found</h3>
+            <p>Only builds proven compatible with this instance are applied. Anything that would introduce a duplicate, a conflict or a missing dependency is skipped and reported instead of installed.</p>
+          </div>
+          <div class="opt-list" id="upList"><div class="mp-empty">Checking for updates…</div></div>
+        </section>
+        <section class="is-sec" id="upRunSec" hidden>
+          <div class="is-sec-head"><h3>Progress</h3><p id="upPhase">Waiting…</p></div>
+          <div class="progress-track" id="upTrack" hidden><div class="progress-bar" id="upBar"></div></div>
+          <div class="crash-log" id="upLog"></div>
+        </section>
+      </div>
+      <div class="sheet-foot">
+        <div class="fs-hint" id="upHint">Minecraft starts as soon as this finishes — updating never blocks the game.</div>
+        <div class="sheet-actions" id="upChoices">
+          <button class="btn btn-tonal" id="btnUpNotNow" data-tip="Play with every file exactly as it is now">Not now</button>
+          <button class="btn btn-tonal" id="btnUpAlways" data-tip="Update automatically before every launch, without asking">Always update</button>
+          <button class="btn btn-filled" id="btnUpProceed" data-tip="Update every safe build, then play">Proceed to update</button>
+        </div>
+        <div class="sheet-actions" id="upRunning" hidden>
+          <button class="btn btn-tonal" id="btnUpCancel" data-tip="Stop updating and play with the current files">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="tcUpdateOverlay">
+    <div class="sheet tc-update-sheet">
+      <div class="sheet-head">
+        <div class="content-title-wrap">
+          <div>
+            <div class="eyebrow">Launcher update</div>
+            <h2 class="sheet-title" id="tcUpTitle">Update available</h2>
+          </div>
+          <span class="badge" id="tcUpBadge"></span>
+        </div>
+        <button class="icon-btn" id="btnTcUpClose" data-tip="Close and stay on this version"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      </div>
+      <div class="sheet-body is-body">
+        <section class="is-sec" id="tcUpAboutSec">
+          <div class="is-sec-head">
+            <h3>What changed</h3>
+            <p class="tc-up-meta" id="tcUpMeta">Reading the release…</p>
+          </div>
+          <div class="tc-up-notes" id="tcUpNotes"></div>
+        </section>
+        <section class="is-sec" id="tcUpRunSec" hidden>
+          <div class="is-sec-head">
+            <h3 id="tcUpRunTitle">Downloading</h3>
+            <p id="tcUpPhase">Starting…</p>
+          </div>
+          <div class="progress-track" id="tcUpTrack" hidden><div class="progress-bar" id="tcUpBar"></div></div>
+          <div class="tc-up-stats" id="tcUpStats" hidden>
+            <span><b id="tcUpPct">0%</b></span>
+            <span id="tcUpSize"></span>
+            <span id="tcUpSpeed"></span>
+            <span id="tcUpEta"></span>
+          </div>
+        </section>
+        <section class="is-sec" id="tcUpErrSec" hidden>
+          <div class="tc-up-error" id="tcUpError"></div>
+        </section>
+      </div>
+      <div class="sheet-foot">
+        <div class="fs-hint" id="tcUpHint">Your worlds, mods, accounts and settings stay exactly where they are — only the launcher itself is replaced.</div>
+        <div class="sheet-actions" id="tcUpChoices">
+          <button class="btn btn-tonal" id="btnTcUpLater" data-tip="Skip this version and ask again after the next release">Later</button>
+          <button class="btn btn-tonal" id="btnTcUpDetails" data-tip="Open this release on GitHub">Release page</button>
+          <button class="btn btn-filled" id="btnTcUpNow" data-tip="Download, verify and restart into the new version">Update now</button>
+        </div>
+        <div class="sheet-actions" id="tcUpRunning" hidden>
+          <button class="btn btn-tonal" id="btnTcUpCancel" data-tip="Stop the download and keep this version">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="crashOverlay">
+    <div class="sheet crash-sheet">
+      <div class="sheet-head">
+        <div class="crash-head-txt">
+          <div class="eyebrow">Diagnostics</div>
+          <h2 class="sheet-title crash-title">Minecraft crashed</h2>
+          <span class="crash-sub" id="crashSub"></span>
+        </div>
+        <button class="icon-btn" id="btnCloseCrash" data-tip="Close"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
+      </div>
+      <div class="sheet-body">
+        <div class="crash-analysis" id="crashAnalysis" hidden></div>
+        <pre class="crash-text" id="crashText">Loading crash report…</pre>
+      </div>
+      <div class="sheet-foot">
+        <div class="fs-hint">Share this when asking for help.</div>
+        <div class="sheet-actions">
+          <button class="btn btn-tonal btn-sm" id="btnCrashSafe" data-tip="Launch the plain game without mods">Launch vanilla (Safe Mode)</button>
+          <button class="btn btn-filled" id="btnCopyCrash" data-tip="Copy the report to clipboard">Copy crash report</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="renderer.js"></script>
+</body>
+</html>

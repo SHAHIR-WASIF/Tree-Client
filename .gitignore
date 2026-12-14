@@ -1,0 +1,18 @@
+# Update signing keys - never commit, never publish.
+.keys/
+
+# Update artifacts produced by cmd/sign or a release run
+update.json
+update.json.sig
+assets.zip
+notes.md
+sign.exe
+
+# Local build output
+TreeClient.exe
+TreeClient.exe.*
+TreeClient-Setup-*.exe
+installer/*.exe
+
+# Update staging produced by a local test run
+updates/
