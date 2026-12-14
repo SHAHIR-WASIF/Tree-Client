@@ -5907,6 +5907,7 @@ function openPlayerPage() {
     applyPendingPlayerSkin();
     setPlayerSkin(state.player.dataUrl, state.player.model, state.player.source, state.player.hasCustom);
     setPlayerCape(state.player.capeUrl, state.player.capeSource || '');
+    requestAnimationFrame(placeAllSegPills);
     return;
   }
   /* Paint first, build the heavy 3D viewer right after. rAF is throttled (or
@@ -5918,6 +5919,7 @@ function openPlayerPage() {
   };
   try { requestAnimationFrame(() => setTimeout(paint, 24)); } catch (_) { setTimeout(paint, 24); }
   setTimeout(paint, 160);
+  requestAnimationFrame(placeAllSegPills);
   loadPlayerSkin();
 }
 
@@ -6015,6 +6017,7 @@ function applyPendingPlayerSkin() {
 function setPlayerAnim(name) {
   state.player.anim = name;
   $$('#playerAnims .chip').forEach((c) => c.classList.toggle('is-active', c.dataset.anim === name));
+  placeSegPill($('#playerAnims'));
   const v = state.player.viewer;
   if (v && playerAnimClass(name)) {
     try {
@@ -6026,6 +6029,33 @@ function setPlayerAnim(name) {
 
 function syncSkinModelChips() {
   $$('#skinModelRow .chip').forEach((c) => c.classList.toggle('is-active', c.dataset.model === state.player.model));
+  placeSegPill($('#skinModelRow'));
+}
+
+/* M3 expressive segmented indicator: one pill slides/springs between chips.
+   No-op while the page is hidden (offsets are 0) — re-placed on page open. */
+function placeSegPill(row) {
+  if (!row) return;
+  const active = row.querySelector('.chip.is-active');
+  const pill = row.querySelector('.seg-pill');
+  if (!active || !pill) return;
+  const w = active.offsetWidth;
+  if (!w) return;
+  pill.style.width = w + 'px';
+  pill.style.transform = 'translateX(' + active.offsetLeft + 'px)';
+  row.classList.add('pill-on');
+}
+function placeAllSegPills() {
+  placeSegPill($('#playerAnims'));
+  placeSegPill($('#skinModelRow'));
+}
+/* spring-pop the 3D stage whenever a new skin/model lands on the viewer */
+function popPlayerStage() {
+  const st = $('#playerStage');
+  if (!st) return;
+  st.classList.remove('skin-pop');
+  void st.offsetWidth;
+  st.classList.add('skin-pop');
 }
 
 function setPlayerCape(url, source) {
@@ -6099,6 +6129,7 @@ function setPlayerSkin(url, model, source, hasCustom) {
     try {
       v.loadSkin(url, { model: state.player.model === 'slim' ? 'slim' : 'default' });
       setPlayerAnim(state.player.anim);
+      popPlayerStage();
     } catch (_) {}
   }
 }
@@ -6154,7 +6185,7 @@ function bindPlayer() {
     if (state.player.dataUrl) {
       const v = state.player.viewer;
       if (v) {
-        try { v.loadSkin(state.player.dataUrl, { model: state.player.model === 'slim' ? 'slim' : 'default' }); } catch (_) {}
+        try { v.loadSkin(state.player.dataUrl, { model: state.player.model === 'slim' ? 'slim' : 'default' }); popPlayerStage(); } catch (_) {}
       }
     }
     if (state.player.hasCustom) {
@@ -6239,6 +6270,27 @@ function bindPlayer() {
       state.player.applying = false;
     }
   };
+  /* status lines fade through (M3 expressive) when their text changes,
+     instead of snapping to the new message */
+  ['skinSourceLine', 'capeSourceLine', 'skinApplyStatus', 'skinStatus'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    new MutationObserver(() => {
+      el.classList.remove('swap-in');
+      void el.offsetWidth;
+      el.classList.add('swap-in');
+    }).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  /* keep segmented pills glued to their chips across resizes */
+  let segRz = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(segRz);
+    segRz = setTimeout(() => {
+      const p = $('#page-player');
+      if (p && p.classList.contains('is-active')) placeAllSegPills();
+    }, 120);
+  });
+  requestAnimationFrame(placeAllSegPills);
 }
 
 function beginDlDrawer() {

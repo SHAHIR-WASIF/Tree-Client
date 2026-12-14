@@ -5372,3 +5372,252 @@ button,
   font-size: 12.5px;
   line-height: 1.6;
 }
+
+/* ============================================================================
+   4.0 — M3 Expressive restructure: Player (skins) + Tree House
+   Scoped to #page-player / #page-social. All IDs + JS hooks unchanged.
+   Reuses the existing M3 tokens (--md-*, --shape-*, --ease-spring).
+   ========================================================================== */
+:root {
+  --ease-emph: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emph-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
+}
+
+@keyframes m3x-rise {
+  from { opacity: 0; transform: translateY(16px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m3x-pop {
+  from { opacity: 0; transform: scale(0.92) translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m3x-fade-through {
+  from { opacity: 0; filter: blur(3px); transform: translateY(2px); }
+  to { opacity: 1; filter: none; transform: none; }
+}
+@keyframes m3x-breathe {
+  from { opacity: 0.6; transform: scale(1); }
+  to { opacity: 1; transform: scale(1.07); }
+}
+@keyframes m3x-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(var(--accent-rgb) / 0.45); }
+  70% { box-shadow: 0 0 0 7px rgb(var(--accent-rgb) / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(var(--accent-rgb) / 0); }
+}
+@keyframes m3x-skinpop {
+  0% { opacity: 0.35; transform: scale(0.95) translateY(8px); }
+  60% { opacity: 1; transform: scale(1.015) translateY(-1px); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes m3x-bubble-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes m3x-typing-dot {
+  0%, 60%, 100% { transform: translateY(0) scale(1, 1); opacity: 0.45; }
+  30% { transform: translateY(-4px) scale(0.9, 1.15); opacity: 1; }
+}
+
+/* staggered entrances: retrigger on every page open (display toggle) */
+#page-player.is-active .m3x-rise,
+#page-social.is-active .m3x-rise {
+  animation: m3x-rise 0.55s var(--ease-emph) backwards;
+  animation-delay: var(--d, 0ms);
+}
+#page-player.is-active .page-head,
+#page-social.is-active .page-head {
+  animation: m3x-rise 0.5s var(--ease-emph) backwards;
+}
+#page-social.is-active .th-panel {
+  animation: m3x-rise 0.55s var(--ease-emph) backwards;
+}
+#page-social.is-active .th-panel.th-main { animation-delay: 90ms; }
+
+/* press spring on every button in both sections */
+#page-player .btn, #page-social .btn {
+  transition: transform 0.16s var(--ease-spring), background-color 0.25s var(--ease-emph),
+    border-color 0.25s var(--ease-emph), color 0.25s var(--ease-emph),
+    box-shadow 0.25s var(--ease-emph), opacity 0.2s var(--ease-emph);
+}
+#page-player .btn:active:not(:disabled),
+#page-social .btn:active:not(:disabled) { transform: scale(0.96); }
+
+/* ---------- segmented controls (player animation + skin model) ---------- */
+.seg-row {
+  position: relative; display: flex; gap: 2px; padding: 3px; width: 100%;
+  background: var(--md-surface-container-high, var(--panel-2));
+  border: 1px solid var(--md-outline-variant, var(--line));
+  border-radius: var(--shape-full);
+}
+.seg-row .seg-pill {
+  position: absolute; top: 3px; left: 0; height: 36px; width: 0; opacity: 0;
+  border-radius: var(--shape-full); background: var(--md-primary);
+  pointer-events: none;
+  transition: transform 0.5s var(--ease-spring), width 0.5s var(--ease-spring), opacity 0.3s var(--ease-emph);
+}
+.seg-row.pill-on .seg-pill { opacity: 1; }
+.seg-row .chip {
+  position: relative; z-index: 1; flex: 1 1 0; height: 36px;
+  border: 1px solid transparent; background: transparent; border-radius: var(--shape-full);
+  color: var(--md-on-surface-variant, var(--text-2));
+  transition: color 0.3s var(--ease-emph), background-color 0.3s var(--ease-emph), transform 0.18s var(--ease-spring);
+}
+.seg-row .chip:hover { background: rgba(255, 255, 255, 0.05); color: var(--md-on-surface, var(--text)); }
+.seg-row .chip.is-active {
+  background: transparent; border-color: transparent;
+  color: var(--md-on-primary); font-weight: 700;
+}
+.seg-row .chip:active { transform: scale(0.96); }
+
+/* status text swaps fade through instead of snapping (class added by JS observer) */
+.swap-in { animation: m3x-fade-through 0.32s var(--ease-emph) both; }
+
+/* ---------- player: 3D stage ---------- */
+.player-stage-card { border-radius: 28px 28px 28px 10px; }
+.player-stage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.player-stage-title { font-size: 13px; font-weight: 650; letter-spacing: 0.01em; color: var(--md-on-surface, var(--text)); }
+.player-stage-hint { font-size: 11.5px; color: var(--md-on-surface-variant, var(--text-3)); }
+.player-stage {
+  border-radius: 22px 22px 22px 8px;
+  border-color: var(--md-outline-variant, var(--line));
+  background:
+    radial-gradient(60% 55% at 50% 30%, rgb(var(--accent-rgb) / 0.07), transparent 70%),
+    var(--md-surface-container-lowest, var(--canvas));
+}
+.player-stage::before {
+  content: ""; position: absolute; inset: -12% -8%; pointer-events: none;
+  background:
+    radial-gradient(45% 38% at 50% 20%, rgb(var(--accent-rgb) / 0.2), transparent 70%),
+    radial-gradient(65% 42% at 50% 110%, rgb(var(--accent-rgb) / 0.12), transparent 70%);
+  animation: m3x-breathe 7s ease-in-out infinite alternate;
+}
+.player-stage::after {
+  content: ""; position: absolute; left: 50%; bottom: 24px; width: 46%; height: 26px;
+  transform: translateX(-50%); pointer-events: none;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(0, 0, 0, 0.5), transparent 70%);
+}
+.player-stage canvas { position: relative; z-index: 1; animation: m3x-pop 0.5s var(--ease-emph) both; }
+.player-stage.skin-pop canvas { animation: m3x-skinpop 0.55s var(--ease-spring) both; }
+.player-anim-wrap { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.player-mini-label {
+  font-size: 10.5px; font-weight: 650; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--md-on-surface-variant, var(--text-3));
+}
+#page-player .player-anim-row { margin-top: 0; }
+
+/* ---------- player: control blocks ---------- */
+.player-controls-card { gap: 0; border-radius: 28px 28px 10px 28px; }
+.player-block { display: flex; flex-direction: column; gap: 12px; padding: 18px 0; }
+.player-block:first-child { padding-top: 2px; }
+.player-block:last-child { padding-bottom: 2px; }
+.player-block + .player-block { border-top: 1px solid var(--md-outline-variant, var(--line-soft)); }
+.player-block-head { display: flex; align-items: center; gap: 10px; }
+.player-block-head .card-title { margin-right: auto; }
+.player-block-ico {
+  width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+  border-radius: 12px 12px 12px 5px;
+  background: var(--md-primary-container); color: var(--md-on-primary-container);
+  transition: transform 0.35s var(--ease-spring), border-radius 0.35s var(--ease-emph);
+}
+.player-block:hover .player-block-ico,
+.th-sec-head:hover .player-block-ico { transform: rotate(-5deg) scale(1.07); border-radius: 5px 12px 12px 12px; }
+.player-block-ico svg { width: 18px; height: 18px; display: block; }
+.status-pill {
+  display: inline-flex; align-items: center; padding: 5px 11px; border-radius: var(--shape-full);
+  background: var(--md-secondary-container); color: var(--md-on-surface-variant, var(--text-2));
+  font-size: 11.5px; font-weight: 550; line-height: 1.4; text-align: right;
+}
+.status-pill b { color: var(--md-on-surface, var(--text)); font-weight: 650; }
+#page-player .hint:empty { display: none; }
+
+/* ---------- tree house: panels + sections ---------- */
+.th-panel { border-radius: 26px 26px 26px 10px; }
+.th-main { border-radius: 26px 26px 10px 26px; }
+.th-grid { align-items: stretch; }
+.th-side { gap: 0; }
+.th-block { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; }
+.th-block:first-child { padding-top: 2px; }
+.th-block:last-child { padding-bottom: 2px; }
+.th-block + .th-block { border-top: 1px solid var(--md-outline-variant, var(--line-soft)); }
+.th-sec-head { display: flex; align-items: center; gap: 10px; }
+.th-div { height: 1px; background: var(--md-outline-variant, var(--line-soft)); flex: none; }
+.th-chat-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.th-foot {
+  border-top: 1px solid var(--md-outline-variant, var(--line-soft));
+  padding-top: 14px; margin-top: 2px;
+}
+#page-social .status-chip.online .dot { animation: m3x-pulse-ring 2s var(--ease-emph) infinite; }
+
+/* composer: pill that lifts + glows on focus */
+.th-composer {
+  align-items: center; padding: 5px 5px 5px 14px; border-radius: var(--shape-full);
+  background: var(--md-surface-container-high, var(--panel-2));
+  border: 1px solid var(--md-outline-variant, var(--line));
+  transition: transform 0.3s var(--ease-spring), border-color 0.3s var(--ease-emph), box-shadow 0.3s var(--ease-emph);
+}
+.th-composer:focus-within {
+  transform: translateY(-1px);
+  border-color: var(--accent-line);
+  box-shadow: 0 10px 26px rgb(var(--accent-rgb) / 0.13);
+}
+.th-composer .input { border: 0; background: transparent; box-shadow: none; height: 38px; padding: 0 4px; }
+.th-composer .input:focus { outline: none; border-color: transparent; }
+#page-social .attach-btn {
+  transition: transform 0.16s var(--ease-spring), background-color 0.25s var(--ease-emph), color 0.25s var(--ease-emph);
+}
+#page-social .attach-btn:active:not(:disabled) { transform: scale(0.9) rotate(8deg); }
+
+/* chat motion: spring bubbles, expressive shapes */
+#page-social .msg-row { animation: m3x-bubble-in 0.34s var(--ease-spring) backwards; }
+#page-social .msg-row.out { transform-origin: 100% 100%; }
+#page-social .msg-row.in { transform-origin: 0 100%; }
+#page-social .msg-row .chat-msg { animation: none; }
+#page-social .chat-msg.in { border-radius: 20px 20px 20px 6px; }
+#page-social .chat-msg.out { border-radius: 20px 20px 6px 20px; }
+#page-social .chat-log > .msg.file-msg { animation: m3x-bubble-in 0.34s var(--ease-spring) backwards; }
+#page-social .msg-actions { animation: m3x-pop 0.22s var(--ease-spring) backwards; }
+#page-social .typing-dots i { animation: m3x-typing-dot 0.9s var(--ease-emph) infinite; }
+#page-social .typing-dots i:nth-child(2) { animation-delay: 0.15s; }
+#page-social .typing-dots i:nth-child(3) { animation-delay: 0.3s; }
+#page-social .presence-dot.on { animation: m3x-pulse-ring 2.2s var(--ease-emph) infinite; }
+#page-social .th-friend {
+  animation: m3x-rise 0.45s var(--ease-emph) backwards;
+  transition: transform 0.25s var(--ease-spring), background-color 0.25s var(--ease-emph);
+}
+#page-social .th-friend:hover { transform: translateX(3px); }
+#page-social .th-friend:nth-child(2) { animation-delay: 40ms; }
+#page-social .th-friend:nth-child(3) { animation-delay: 80ms; }
+#page-social .th-friend:nth-child(4) { animation-delay: 120ms; }
+#page-social .th-friend:nth-child(5) { animation-delay: 160ms; }
+#page-social .th-friend:nth-child(6) { animation-delay: 200ms; }
+#page-social .th-friend:nth-child(7) { animation-delay: 240ms; }
+#page-social .th-friend:nth-child(8) { animation-delay: 280ms; }
+#page-social .th-friend:nth-child(9) { animation-delay: 320ms; }
+#page-social .scroll-down {
+  animation: m3x-pop 0.3s var(--ease-spring) backwards;
+  transition: transform 0.2s var(--ease-spring);
+}
+#page-social .scroll-down:hover { transform: translateY(2px) scale(1.06); }
+#page-social .rxn-picker { animation: m3x-pop 0.28s var(--ease-spring) backwards; transform-origin: 50% 100%; }
+#page-social .rxn-chip { animation: m3x-pop 0.25s var(--ease-spring) backwards; }
+#page-social .del-pop, #page-social .fwd-pop { animation: m3x-pop 0.25s var(--ease-spring) backwards; }
+#page-social .group-card { animation: m3x-pop 0.32s var(--ease-spring) backwards; }
+#page-social .reply-bar { animation: m3x-fade-through 0.3s var(--ease-emph) backwards; }
+#page-social .handle-pill, #page-social .uid-pill { transition: transform 0.16s var(--ease-spring); }
+#page-social .handle-pill:active, #page-social .uid-pill:active { transform: scale(0.96); }
+
+@media (prefers-reduced-motion: reduce) {
+  #page-player .m3x-rise, #page-social .m3x-rise,
+  #page-player.is-active .page-head, #page-social.is-active .page-head,
+  #page-social.is-active .th-panel,
+  .seg-row .seg-pill, .seg-row .chip,
+  .player-stage::before, .player-stage canvas, .swap-in,
+  #page-social .msg-row, #page-social .chat-log > .msg.file-msg, #page-social .msg-actions,
+  #page-social .th-friend, #page-social .typing-dots i, #page-social .presence-dot.on,
+  #page-social .status-chip.online .dot, #page-social .scroll-down,
+  #page-social .rxn-picker, #page-social .rxn-chip, #page-social .group-card,
+  #page-social .del-pop, #page-social .fwd-pop, #page-social .reply-bar {
+    animation: none !important;
+    transition: none !important;
+  }
+}

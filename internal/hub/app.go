@@ -18,7 +18,7 @@ import (
 var errAborted = errors.New("cancelled")
 
 // appVersion is what the About panel and the updater compare against.
-const appVersion = "3.1.0"
+const appVersion = "4.0.0"
 
 func (h *Hub) addAppRoutes() {
 	r := h.routes

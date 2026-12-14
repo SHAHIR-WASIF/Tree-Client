@@ -1079,8 +1079,8 @@
         try { window.ws.app.copy('@' + handle); toast('Copied @' + handle); } catch (_) {}
       }
 
-      return e('div', { className: 'social-grid' },
-        e('div', { className: 'card' },
+      return e('div', { className: 'social-grid th-grid' },
+        e('div', { className: 'card th-panel th-side' },
           e('h3', { className: 'card-title' }, 'Your UID'),
           e('p', { className: 'card-sub' }, 'A 63-character UID is impossible to remember, so claim a short name — friends can add you with @' + (handle || 'yourname') + ' instead. A name is yours once claimed: nobody can take it while it is active.'),
           handle && !handleEdit ? e('div', { className: 'handle-row' },
@@ -1130,6 +1130,7 @@
             e('code', null, uid),
             e('button', { className: 'btn btn-tonal btn-sm', onClick: copyUid }, 'Copy full')
           ) : null,
+          e('div', { className: 'th-div' }),
           e('h3', { className: 'card-title', style: { marginTop: 8 } }, 'Add friend'),
           e('p', { className: 'card-sub' }, "Type their @handle, or paste their npub / UID if they have no name yet."),
           e('div', { className: 'field-row' },
@@ -1143,6 +1144,7 @@
             e('button', { className: 'btn btn-filled btn-sm', onClick: addFriend, 'data-tip': 'Add this UID as a friend' }, 'Add')
           ),
           hint ? e('div', { className: 'hint' }, hint) : null,
+          e('div', { className: 'th-div' }),
           e('div', { className: 'chat-head-row' },
             e('h3', { className: 'card-title', style: { marginTop: 8 } }, 'Friends'),
             e('div', { className: 'chat-head-actions' },
@@ -1173,7 +1175,7 @@
               : visibleFriends.map(function (f) {
                 return e('div', {
                   key: f.hex,
-                  className: 'acct-item friend-item' + (activeHex === f.hex ? ' is-active' : ''),
+                  className: 'acct-item friend-item th-friend' + (activeHex === f.hex ? ' is-active' : ''),
                 },
                   e('span', { className: 'presence-wrap' },
                     e(Avatar, { name: f.name }),
@@ -1201,7 +1203,7 @@
               }).concat(visibleGroups.map(function (g) {
                 return e('div', {
                   key: g.id,
-                  className: 'acct-item friend-item' + (activeHex === g.id ? ' is-active' : ''),
+                  className: 'acct-item friend-item th-friend' + (activeHex === g.id ? ' is-active' : ''),
                   onClick: function () { openChat(g.id); },
                 },
                   e('span', { className: 'acct-avatar group-ava' }, '👥'),
@@ -1238,8 +1240,8 @@
             })
           ) : null
         ),
-        e('div', { className: 'card chat-card' },
-          e('div', { className: 'chat-head-row' },
+        e('div', { className: 'card chat-card th-panel th-main' },
+          e('div', { className: 'chat-head-row th-chat-head' },
             e('div', null,
               e('h3', { className: 'card-title' }, activeGroup ? ('Group · ' + activeGroup.name) : (active ? ('Chat · ' + (active.name || shortUid(active.npub))) : 'Chat')),
               e('p', { className: 'card-sub' }, activeGroup
@@ -1351,7 +1353,7 @@
             ),
             e('button', { className: 'acct-x', onClick: function () { setPending(null); } }, '×')
           ) : null,
-          e('div', { className: 'mp-search chat-composer' },
+          e('div', { className: 'mp-search chat-composer th-composer' },
             e('button', {
               className: 'attach-btn', type: 'button', onClick: attachFile,
               disabled: !activeHex, 'data-tip': 'Attach any file',
@@ -1393,7 +1395,7 @@
             }, sending ? '…' : (pending ? 'Send file' : 'Send'))
           ),
           e('div', { className: 'hint' }, online ? '' : 'Connecting to chat relays… messages send when online.'),
-          e('label', { className: 'switch-row' },
+          e('label', { className: 'switch-row th-foot' },
             e('span', { className: 'switch' },
               e('input', {
                 type: 'checkbox', id: 'socialBgModeReact', defaultChecked: true,
