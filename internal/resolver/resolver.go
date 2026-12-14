@@ -84,33 +84,41 @@ var TreeClientMods = []Mod{
 	{Slug: "asynclogger", Title: "Async Logger"},
 	{Slug: "attributefix", Title: "AttributeFix"},
 	{Slug: "badoptimizations", Title: "BadOptimizations"},
+	{Slug: "better-block-entities", Title: "Better Block Entities"},
 	{Slug: "better-mount-hud", Title: "Better Mount HUD"},
 	{Slug: "better-narrator-error", Title: "Better Narrator Error"},
 	{Slug: "better-screens", Title: "Better Screens"},
 	{Slug: "better-selection", Title: "Better Selection"},
 	{Slug: "better-stats", Title: "Better Statistics Screen"},
+	{Slug: "bettergrassify", Title: "BetterGrassify"},
 	{Slug: "betterhurtcam", Title: "Better Hurt Cam"},
 	{Slug: "betternightvision", Title: "Better Night Vision"},
 	{Slug: "black-bar-concealer", Title: "Black Bar Concealer"},
 	{Slug: "c2me-fabric", Title: "Concurrent Chunk Management Engine (Fabric)"},
+	{Slug: "cape-provider", Title: "Cape Provider"},
 	{Slug: "clientsidecrystals", Title: "Client Side Crystals"},
 	{Slug: "cloth-config", Title: "Cloth Config API"},
 	{Slug: "collective", Title: "Collective"},
+	{Slug: "configmanager", Title: "Config Manager"},
 	{Slug: "complete-shield-fixes", Title: "Shield Fixes"},
 	{Slug: "continuity", Title: "Continuity"},
+	{Slug: "controlify", Title: "Controlify"},
 	{Slug: "controlling", Title: "Controlling"},
+	{Slug: "crash-assistant", Title: "Crash Assistant"},
 	{Slug: "creativecore", Title: "CreativeCore"},
 	{Slug: "cubes-without-borders", Title: "Cubes Without Borders"},
 	{Slug: "cull-fewer-leaves", Title: "Cull Fewer Leaves"},
 	{Slug: "customskinloader", Title: "CustomSkinLoader"},
 	{Slug: "dark-graph", Title: "Dark Graph"},
 	{Slug: "debugify", Title: "Debugify"},
+	{Slug: "dynamic-fps", Title: "Dynamic FPS"},
 	{Slug: "entity-model-features", Title: "[EMF] Entity Model Features"},
 	{Slug: "entityculling", Title: "Entity Culling"},
 	{Slug: "entitytexturefeatures", Title: "[ETF] Entity Texture Features"},
 	{Slug: "esf", Title: "[ESF] Entity Sound Features"},
 	{Slug: "fabric-api", Title: "Fabric API"},
 	{Slug: "fabric-language-kotlin", Title: "Fabric Language Kotlin"},
+	{Slug: "fabrishot", Title: "Fabrishot"},
 	{Slug: "fast-ip-ping", Title: "Fast IP Ping"},
 	{Slug: "fastquit", Title: "FastQuit"},
 	{Slug: "fastserverpings", Title: "Fast Server Pings"},
@@ -122,19 +130,26 @@ var TreeClientMods = []Mod{
 	{Slug: "herobot", Title: "HeroBot"},
 	{Slug: "immediatelyfast", Title: "ImmediatelyFast"},
 	{Slug: "iris", Title: "Iris Shaders"},
+	{Slug: "ixeris", Title: "Ixeris"},
 	{Slug: "krypton", Title: "Krypton"},
 	{Slug: "ksyxis", Title: "Ksyxis"},
 	{Slug: "lambdabettergrass", Title: "LambdaBetterGrass"},
+	{Slug: "lambdynamiclights", Title: "LambdaDynamicLights"},
 	{Slug: "language-reload", Title: "Language Reload"},
 	{Slug: "libjf", Title: "LibJF"},
 	{Slug: "lithium", Title: "Lithium"},
 	{Slug: "log-cleaner", Title: "Log Cleaner"},
 	{Slug: "macos-input-fixes", Title: "MacOS Input Fixes"},
+	{Slug: "main-menu-credits", Title: "Main Menu Credits"},
 	{Slug: "midnightlib", Title: "MidnightLib"},
 	{Slug: "mixintrace", Title: "MixinTrace", AnyGame: true},
 	{Slug: "modernfix-mvus", Title: "ModernFix-mVUS"},
 	{Slug: "modmenu", Title: "Mod Menu"},
+	{Slug: "morechathistory", Title: "More Chat History"},
+	{Slug: "moreculling", Title: "More Culling"},
 	{Slug: "mountopacity", Title: "Mount Opacity"},
+	{Slug: "mouse-tweaks", Title: "Mouse Tweaks"},
+	{Slug: "nametag-ping", Title: "Nametag Ping"},
 	{Slug: "nbt-autocomplete", Title: "NBT Autocomplete"},
 	{Slug: "no-chat-restrictions", Title: "No Chat Restrictions"},
 	{Slug: "notenoughcrashes", Title: "Not Enough Crashes"},
@@ -146,14 +161,21 @@ var TreeClientMods = []Mod{
 	{Slug: "optipainting-reloaded", Title: "OptiPainting Reloaded"},
 	{Slug: "packed-packs", Title: "Packed Packs"},
 	{Slug: "packet-fixer", Title: "Packet Fixer"},
+	{Slug: "paginatedadvancements", Title: "Paginated Advancements"},
 	{Slug: "particle-core", Title: "Particle Core"},
+	{Slug: "pearl_optimizer", Title: "Pearl Optimizer"},
 	{Slug: "polytone", Title: "Polytone"},
+	{Slug: "potion-optimizer", Title: "Potion Optimizer"},
 	{Slug: "prickle", Title: "Prickle"},
+	{Slug: "puzzle", Title: "Puzzle"},
 	{Slug: "quick-pack", Title: "quick pack"},
+	{Slug: "ravenclaws-ping-equalizer", Title: "Ravenclaw's Ping Equalizer"},
 	{Slug: "remember-my-txt", Title: "Remember My Txt"},
+	{Slug: "reeses-sodium-options", Title: "Reese's Sodium Options"},
 	{Slug: "resourceful-config", Title: "Resourceful Config"},
 	{Slug: "resourcify", Title: "Resourcify"},
 	{Slug: "respackopts", Title: "Respackopts"},
+	{Slug: "rrls", Title: "Remove Reloading Screen"},
 	{Slug: "scalablelux", Title: "ScalableLux"},
 	{Slug: "sciophobia", Title: "Sciophobia"},
 	{Slug: "screenshot-compression", Title: "Screenshot Compression"},
@@ -169,7 +191,6 @@ var TreeClientMods = []Mod{
 	{Slug: "smooth-scrolling-refurbished", Title: "Smooth Scrolling Refurbished"},
 	{Slug: "smooth-skies", Title: "Smooth Skies"},
 	{Slug: "sodium", Title: "Sodium"},
-	{Slug: "sodium-extra", Title: "Sodium Extra"},
 	{Slug: "sodium-shadowy-path-blocks", Title: "Sodium Shadowy Path Blocks (SSPB)"},
 	{Slug: "spark", Title: "spark"},
 	{Slug: "stackdeobf", Title: "StackDeobfuscator"},
@@ -216,8 +237,8 @@ type cacheEntry struct {
 }
 
 var (
-	cacheMu   sync.Mutex
-	foCache   = cacheEntry{}
+	cacheMu    sync.Mutex
+	foCache    = cacheEntry{}
 	extraCache = map[string]cacheEntry{}
 	treeCache  = map[string]cacheEntry{}
 )
@@ -277,11 +298,11 @@ func CmpVer(a, b string) int {
 
 // Release is one Fabulously Optimized build the plan can use.
 type Release struct {
-	VersionID    string   `json:"versionId"`
-	Number       string   `json:"number"`
-	GameVersions []string `json:"gameVersions"`
+	VersionID    string         `json:"versionId"`
+	Number       string         `json:"number"`
+	GameVersions []string       `json:"gameVersions"`
 	File         map[string]any `json:"file"`
-	Date         string   `json:"date"`
+	Date         string         `json:"date"`
 }
 
 // FoReleases is the newest stable Fabric FO releases.

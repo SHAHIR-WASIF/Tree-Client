@@ -2618,8 +2618,10 @@ async function requestPlan() {
 function paintOptimize(plan, errorText) {
   const rows = $('#optRows');
   const note = $('#optNote');
-  const stateEl = $('#optState');
-  if (!rows || !stateEl) return;
+  // The compatibility status span was removed in 4.0; paint into a detached
+  // node so every stateEl assignment below stays a harmless no-op.
+  const stateEl = $('#optState') || document.createElement('span');
+  if (!rows) return;
   const mode = state.createInstall;
   if (!plan) {
     stateEl.textContent = 'Unavailable';
