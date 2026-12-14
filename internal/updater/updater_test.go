@@ -86,20 +86,23 @@ func startRelease(t *testing.T, o releaseOpts) *httptest.Server {
 	// The updater resolves the latest release the way a browser would: the
 	// /latest/download URL redirects to the tag page, and the assets hang off
 	// the tag. Serve both hops so the redirect logic is exercised for real.
-	mux.HandleFunc("/repos/"+RepoOwner+"/"+RepoName+"/releases/latest/download/"+ManifestAsset, func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, base+"/releases/tag/"+tag+"/"+ManifestAsset, http.StatusFound)
+	mux.HandleFunc("/"+RepoOwner+"/"+RepoName+"/releases/latest/download/"+ManifestAsset, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, base+"/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/"+ManifestAsset, http.StatusFound)
 	})
-	mux.HandleFunc("/releases/tag/"+tag+"/"+ManifestAsset, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/"+ManifestAsset, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, base+"/cdn/"+ManifestAsset, http.StatusFound)
+	})
+	mux.HandleFunc("/cdn/"+ManifestAsset, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(manBytes)
 	})
-	mux.HandleFunc("/repos/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/"+SignatureAsset, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/"+SignatureAsset, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(sigBytes)
 	})
-	mux.HandleFunc("/repos/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/TreeClient.exe", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/TreeClient.exe", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(o.exe)
 	})
 	if bundleServed != nil {
-		mux.HandleFunc("/repos/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/"+man.Bundle.Name, func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/"+man.Bundle.Name, func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write(bundleServed)
 		})
 	}

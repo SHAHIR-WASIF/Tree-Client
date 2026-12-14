@@ -111,8 +111,21 @@ func tagFromPath(p string) string {
 	return ""
 }
 
+// downloadTagFromPath pulls the tag out of a download URL path
+// (/OWNER/REPO/releases/download/<tag>/<asset>) — the hop the latest-download
+// redirect actually passes through on GitHub.
+func downloadTagFromPath(p string) string {
+	parts := strings.Split(p, "/")
+	for i, s := range parts {
+		if s == "download" && i+1 < len(parts) && parts[i+1] != "" {
+			return parts[i+1]
+		}
+	}
+	return ""
+}
+
 func downloadURL(tag, name string) string {
-	return WebBase + "/repos/" + RepoOwner + "/" + RepoName + "/releases/download/" + tag + "/" + name
+	return WebBase + "/" + RepoOwner + "/" + RepoName + "/releases/download/" + tag + "/" + name
 }
 
 /* -------------------------------- manager ---------------------------------- */
@@ -221,7 +234,7 @@ func (m *Manager) Check(ctx context.Context, force bool) map[string]any {
 	res["size"] = man.Asset.Size
 	res["sha256"] = man.Asset.SHA256
 	res["asset"] = man.Asset.Name
-	res["releaseUrl"] = WebBase + "/repos/" + RepoOwner + "/" + RepoName + "/releases/tag/" + tag
+	res["releaseUrl"] = WebBase + "/" + RepoOwner + "/" + RepoName + "/releases/tag/" + tag
 	res["manualInstall"] = manual
 	if manual {
 		res["error"] = "This release needs a manual install — too many versions were skipped for a safe in-place update."
@@ -247,7 +260,7 @@ func (m *Manager) Check(ctx context.Context, force bool) map[string]any {
 // that response; the signature is fetched from the same tag. Two small
 // requests, no anonymous-API quota, nothing to rate-limit.
 func (m *Manager) resolve(ctx context.Context) (string, *Manifest, string, string, error) {
-	repoPath := "/repos/" + RepoOwner + "/" + RepoName
+	repoPath := "/" + RepoOwner + "/" + RepoName
 	manURL := WebBase + repoPath + "/releases/latest/download/" + ManifestAsset
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, manURL, nil)
@@ -255,7 +268,24 @@ func (m *Manager) resolve(ctx context.Context) (string, *Manifest, string, strin
 		return "", nil, "", "", err
 	}
 	req.Header.Set("User-Agent", "TreeClient/"+m.Current)
-	resp, err := m.client().Do(req)
+	// The tag rides the first redirect, not the final CDN URL: capture it hop
+	// by hop (/releases/download/<tag>/... on real GitHub; signed CDN URLs
+	// carry neither /tag/ nor /download/).
+	tag := ""
+	client := *m.client()
+	client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+		if tag == "" {
+			tag = tagFromPath(r.URL.Path)
+		}
+		if tag == "" {
+			tag = downloadTagFromPath(r.URL.Path)
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", nil, "", "", err
 	}
@@ -266,9 +296,11 @@ func (m *Manager) resolve(ctx context.Context) (string, *Manifest, string, strin
 	if resp.StatusCode != http.StatusOK {
 		return "", nil, "", "", fmt.Errorf("GitHub answered %d while looking for the latest release", resp.StatusCode)
 	}
-	tag := ""
-	if resp.Request != nil {
+	if tag == "" && resp.Request != nil {
 		tag = tagFromPath(resp.Request.URL.Path)
+	}
+	if tag == "" && resp.Request != nil {
+		tag = downloadTagFromPath(resp.Request.URL.Path)
 	}
 	if tag == "" {
 		return "", nil, "", "", errors.New("could not tell which release is the latest one")
