@@ -442,7 +442,7 @@ async function boot() {
     ['mod-updates', bindModUpdateDialog], ['instance-settings', bindInstanceSettings],
     ['create', bindCreate], ['settings', bindSettings], ['settings-nav', bindSettingsNav],
     ['migration', bindMigration], ['content', bindContent], ['shots', bindShots],
-    ['update', bindUpdateButton], ['srv-wizard', bindServerWizard],
+    ['update', bindLauncherUpdate], ['srv-wizard', bindServerWizard],
     ['srv-dash', bindServerDash], ['srv-subs', bindServerSubs], ['social', bindSocial],
   ];
   for (const [name, fn] of deferredBinders) {
@@ -486,6 +486,12 @@ async function boot() {
   } else if (!state.session) {
     $('#signinOverlay').classList.add('open');
   }
+  // Hold the splash while the boot-time update check/download settles
+  // (gateBootForUpdate caps itself), then tell the hub the main UI is up so
+  // a late-finishing download stages for the next launch instead of
+  // restarting mid-session.
+  try { await gateBootForUpdate(); } catch (_) {}
+  try { window.ws.update.mainReady(); } catch (_) {}
   window.__bootDone = true;
   window.__bootMs = Date.now() - bootT0;
   try { bootStage(100, 'Ready'); } catch (_) {}
@@ -505,9 +511,9 @@ async function boot() {
   // Warm Java detection so pressing Play does not pay the scan cost.
   setTimeout(() => { try { scanJavaOnce(); } catch (_) {} }, 1400);
   setTimeout(prefetchContent, 8000);
-  // Signed launcher updates: a quiet check a few seconds after the shell is up,
-  // so a release never delays the splash or the first paint.
-  setTimeout(() => { try { initLauncherUpdate(); } catch (_) {} }, 3200);
+  // Signed launcher updates: the hub started checking in parallel with the
+  // window (Startup -> autoUpdateBoot); bind the page + ready-watcher now.
+  try { initLauncherUpdate(); } catch (_) {}
   try { initChromaWaves(); } catch (_) {}
   try { bindRipple(); } catch (_) {}
 }
@@ -747,12 +753,52 @@ function bindSidebarToggle() {
 
 /* ================= nav — CSS-only active pill + buttery page choreography ================= */
 const DISCORD_INVITE_URL = 'https://discord.gg/5C8vtExFd';
-const NAV_ORDER = ['home', 'instances', 'logs', 'player', 'servers', 'social', 'settings'];
+const NAV_ORDER = ['home', 'instances', 'logs', 'player', 'servers', 'social', 'updates', 'settings'];
 let _navCurrent = 'home';
+/* Sliding pill indicators (M3 expressive): one pill springs to the active
+   tab in the main sidebar and the Settings rail. Measurement happens only
+   while the host is on screen (offsets are 0 in a hidden page), and a
+   ResizeObserver re-seats them when the rail collapses or the window moves. */
+function placeSlidePill(pill, el, host) {
+  if (!pill || !el) return;
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  if (!w || !h) return;
+  pill.style.width = w + 'px';
+  pill.style.height = h + 'px';
+  pill.style.transform = 'translate(' + el.offsetLeft + 'px,' + el.offsetTop + 'px)';
+  if (host) host.classList.add('pill-on');
+}
+function placeNavPills() {
+  try {
+    $$('.nav-tabs, .sidebar-foot').forEach((host) => {
+      placeSlidePill(host.querySelector('.nav-pill'), host.querySelector('.nav-tab.is-active'), host);
+    });
+  } catch (_) {}
+}
+function placeSettingsPill() {
+  try {
+    const nav = $('#settingsNav');
+    if (nav) placeSlidePill(nav.querySelector('.settings-pill'), nav.querySelector('.settings-tab.is-active'), nav);
+  } catch (_) {}
+}
 function bindNavs() {
-  // kill any stray JS pill from older builds — active state is pure CSS now,
-  // so it can never mis-measure or balloon to the wrong size
-  try { $$('.nav-pill').forEach((p) => p.remove()); } catch (_) {}
+  // Sliding active pill: seat it now, on sidebar resize (rail toggle) and
+  // on window resize (responsive collapse changes every tab's offset).
+  placeNavPills();
+  requestAnimationFrame(placeNavPills);
+  try {
+    new ResizeObserver(() => placeNavPills()).observe($('.sidebar'));
+  } catch (_) {}
+  let navRz = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(navRz);
+    navRz = setTimeout(() => {
+      placeNavPills();
+      const sp = $('#page-settings');
+      if (sp && sp.classList.contains('is-active')) placeSettingsPill();
+    }, 120);
+  });
   $$('.nav-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       switchPage(btn.dataset.page);
@@ -819,6 +865,13 @@ function switchPage(name) {
     } catch (_) {}
   }
   if (name === 'instances') renderInstances();
+  placeNavPills();
+  if (name === 'settings') placeSettingsPill();
+  if (name === 'updates') refreshUpdPage();
+  requestAnimationFrame(() => {
+    placeNavPills();
+    if (name === 'settings') placeSettingsPill();
+  });
 }
 
 function modeLabel(mode) {
@@ -4765,6 +4818,7 @@ function bindSettingsNav() {
       p.hidden = !on;
       p.classList.toggle('is-active', on);
     });
+    try { placeSettingsPill(); requestAnimationFrame(placeSettingsPill); } catch (_) {}
   };
   tabs.forEach((tab) => {
     tab.addEventListener('click', () => {
@@ -6903,13 +6957,12 @@ function refreshElyStatusLine() {
   }
 }
 
-/* ================= updates (manual via releases page) ================= */
-const RELEASES_URL = 'https://github.com/SHAHIR-WASIF/Tree-Client/releases';
 
 async function loadAppVersion() {
   try {
     const info = await window.ws.app.info();
-    $('#upCurVer').textContent = 'v' + (info.appVersion || '');
+    const upCur = $('#upCurVer'); if (upCur) upCur.textContent = 'v' + (info.appVersion || '');
+    const updCur = $('#updCurVer'); if (updCur) updCur.textContent = 'v' + (info.appVersion || '');
     if ($('#aboutVersion')) $('#aboutVersion').textContent = 'v' + (info.appVersion || '');
     if ($('#aboutRuntime')) {
       $('#aboutRuntime').textContent = 'Version ' + (info.appVersion || '—');
@@ -6933,23 +6986,6 @@ async function loadAppVersion() {
   } catch (_) {}
 }
 
-function bindUpdateButton() {
-  const btn = $('#btnOpenReleases');
-  if (!btn || btn.dataset.bound) return;
-  btn.dataset.bound = '1';
-  btn.addEventListener('click', () => {
-    try {
-      if (window.ws && window.ws.app && window.ws.app.openExternal) {
-        window.ws.app.openExternal(RELEASES_URL).catch(() => window.open(RELEASES_URL, '_blank'));
-      } else {
-        window.open(RELEASES_URL, '_blank');
-      }
-    } catch (_) {
-      try { window.open(RELEASES_URL, '_blank'); } catch (_) {}
-    }
-  });
-  try { bindLauncherUpdate(); } catch (_) {}
-}
 
 /* ================= launcher self-update =================
    Signed releases from GitHub. This side only paints what the backend reports:
@@ -6957,7 +6993,7 @@ function bindUpdateButton() {
    the swap is done by a detached copy of the launcher. Nothing here decides
    whether an update is safe — it only refuses to offer one the backend has not
    already verified. */
-const TCU = { res: null, op: '', downloading: false, applied: false };
+const TCU = { res: null, op: '', downloading: false, applied: false, checked: false, manual: false, readyNotified: false, readyTimer: null, lastProgress: null };
 
 function tcuEl(id) { return document.getElementById(id); }
 function tcuSet(id, text) { const el = tcuEl(id); if (el) el.textContent = text; }
@@ -7010,215 +7046,213 @@ function tcPublished(iso) {
   return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
-function tcResetSheet() {
+/* Automatic updates: no sheet, no prompts. The hub checks during the boot
+   sequence (autoUpdateBoot) and reports progress through update:info; this
+   block paints the Updates page, the ready toast/badge, and holds the
+   loading screen (gateBootForUpdate) while a boot-time update lands. */
+
+function updSetStatus(text) { tcuSet('updStatus', text); }
+function updSetErr(text) {
+  const box = tcuEl('updErr');
+  if (!box) return;
+  box.textContent = text || '';
+  box.hidden = !text;
+}
+function updShowProgress(on) {
+  const w = tcuEl('updProgWrap'); if (w) w.hidden = !on;
+  const c = tcuEl('btnUpdCancel'); if (c) c.hidden = !on;
+}
+function paintUpdProgress(p) {
+  if (!p) return;
+  const bar = tcuEl('updBar');
+  const pct = Number(p.percent) || 0;
+  if (bar) bar.style.width = Math.max(1, Math.min(100, pct)) + '%';
+  tcuSet('updPct', pct.toFixed(pct < 10 ? 1 : 0) + '%');
+  tcuSet('updSize', fmtBytes(p.received || 0) + ' of ' + fmtBytes(p.total || 0));
+  tcuSet('updSpeed', tcuSpeed(p.speed));
+  tcuSet('updEta', tcuEta(p.eta));
+  updShowProgress(true);
+  if (p.phase === 'verify') updSetStatus('Verifying the download…');
+  else if (p.phase === 'download') updSetStatus(p.part === 'assets' ? 'Downloading bundled assets…' : 'Downloading Tree Client ' + ((TCU.res && TCU.res.latest) || '') + '…');
+}
+async function updInfoSafe() {
+  try { return await window.ws.update.info(); } catch (_) { return null; }
+}
+async function paintUpdInfo(info) {
+  if (!info) return;
+  const cur = tcuEl('updCurVer');
+  if (cur) cur.textContent = 'v' + (info.current || '');
+  const latest = tcuEl('updLatestVer');
+  if (latest) latest.textContent = info.latest ? ('v' + info.latest) : '—';
+  const badge = tcuEl('updBadge');
+  if (badge) badge.hidden = !(info.phase === 'ready' || (info.staged && info.staged !== info.current));
+  if (info.phase === 'downloading' && TCU.lastProgress) paintUpdProgress(TCU.lastProgress);
+  switch (info.phase) {
+    case 'checking': updSetStatus('Checking for updates…'); break;
+    case 'available': updSetStatus('Version ' + (info.latest || '') + ' is available — downloading automatically.'); break;
+    case 'ready': updSetStatus('Update v' + (info.latest || info.staged || '') + ' is downloaded and verified — it installs automatically on the next launch.'); break;
+    case 'uptodate': updSetStatus('Tree Client is up to date (v' + (info.current || '') + ').'); break;
+    case 'applying': updSetStatus('Installing… Tree Client is restarting.'); break;
+    case 'error': if (info.error) updSetErr(info.error); break;
+    default: break;
+  }
+}
+async function refreshUpdPage() {
+  const info = await updInfoSafe();
+  await paintUpdInfo(info);
+  if (TCU.res && TCU.res.hasUpdate && TCU.res.notes) {
+    const n = tcuEl('updNotes'); if (n) n.innerHTML = tcNotesHTML(TCU.res.notes);
+    const w = tcuEl('updNotesWrap'); if (w) w.hidden = false;
+    const t = tcuEl('updNotesTitle'); if (t) t.textContent = "What's new in v" + (TCU.res.latest || '');
+  }
+}
+function updFail(msg) {
   TCU.downloading = false;
-  TCU.applied = false;
-  tcuSet('tcUpRunTitle', 'Downloading');
-  tcuSet('tcUpPhase', 'Starting…');
-  tcuShow('tcUpRunSec', false);
-  tcuShow('tcUpErrSec', false);
-  tcuShow('tcUpChoices', true);
-  tcuShow('tcUpRunning', false);
-  tcuShow('tcUpTrack', true);
-  tcuShow('tcUpStats', true);
-  const bar = tcuEl('tcUpBar'); if (bar) bar.style.width = '0%';
-  tcuSet('tcUpPct', '0%');
-  tcuSet('tcUpSize', '');
-  tcuSet('tcUpSpeed', '');
-  tcuSet('tcUpEta', '');
-  const now = tcuEl('btnTcUpNow'); if (now) now.textContent = 'Update now';
-  tcuSet('tcUpHint', 'Your worlds, mods, accounts and settings stay exactly where they are — only the launcher itself is replaced.');
+  TCU.manual = false;
+  updSetErr(msg || 'The update failed before anything was installed.');
+  updSetStatus('Nothing was changed. Check again when you are ready.');
+  const b = tcuEl('btnUpdCheck'); if (b) b.disabled = false;
+  updShowProgress(false);
 }
-
-function openTcUpdate(res) {
-  TCU.res = res;
-  const bits = [];
-  const when = tcPublished(res.publishedAt);
-  if (when) bits.push('Published ' + when);
-  if (res.size) bits.push(fmtBytes(res.size));
-  bits.push('Windows · x64');
-  tcuSet('tcUpTitle', 'Tree Client ' + (res.latest || '') + ' is ready');
-  tcuSet('tcUpBadge', 'v' + (res.latest || ''));
-  tcuSet('tcUpMeta', bits.join(' · '));
-  const notes = tcuEl('tcUpNotes');
-  if (notes) notes.innerHTML = tcNotesHTML(res.notes);
-  tcResetSheet();
-  if (res.manualInstall) {
-    tcuSet('tcUpHint', 'This release needs the installer: an in-place update would skip versions that carry migration work.');
-    const now = tcuEl('btnTcUpNow');
-    if (now) now.textContent = 'Open the releases page';
-  }
-  const ov = tcuEl('tcUpdateOverlay');
-  if (ov) ov.classList.add('open');
-}
-
-function tcRunning(title, phase) {
-  tcuShow('tcUpRunSec', true);
-  tcuShow('tcUpErrSec', false);
-  tcuShow('tcUpChoices', false);
-  tcuShow('tcUpRunning', true);
-  tcuSet('tcUpRunTitle', title);
-  tcuSet('tcUpPhase', phase);
-}
-
-function tcFail(msg) {
-  TCU.downloading = false;
-  tcuShow('tcUpRunSec', false);
-  tcuShow('tcUpErrSec', true);
-  const box = tcuEl('tcUpError');
-  if (box) box.textContent = msg || 'The update failed before anything was installed.';
-  tcuShow('tcUpChoices', true);
-  tcuShow('tcUpRunning', false);
-  const now = tcuEl('btnTcUpNow');
-  if (now) now.textContent = 'Try again';
-  tcuSet('tcUpHint', 'Nothing on disk was changed. Retry, or use the release page for the installer.');
-}
-
-function onTcUpdateProgress(p) {
-  const phase = String((p && p.phase) || '');
-  if (phase === 'start') {
-    tcRunning('Downloading', 'Opening the connection…');
-    return;
-  }
-  if (phase === 'download') {
-    const pct = Number(p.percent) || 0;
-    const bar = tcuEl('tcUpBar');
-    if (bar) bar.style.width = Math.max(1, Math.min(100, pct)) + '%';
-    tcuSet('tcUpPct', pct.toFixed(pct < 10 ? 1 : 0) + '%');
-    tcuSet('tcUpSize', fmtBytes(p.received || 0) + ' of ' + fmtBytes(p.total || 0));
-    tcuSet('tcUpSpeed', tcuSpeed(p.speed));
-    tcuSet('tcUpEta', tcuEta(p.eta));
-    tcuSet('tcUpPhase', p.part === 'assets'
-      ? 'Downloading bundled assets…'
-      : 'Downloading Tree Client ' + ((TCU.res && TCU.res.latest) || '') + '…');
-    return;
-  }
-  if (phase === 'verify') {
-    const bar = tcuEl('tcUpBar');
-    if (bar) bar.style.width = '100%';
-    tcuSet('tcUpPct', '100%');
-    tcuSet('tcUpSpeed', '');
-    tcuSet('tcUpEta', '');
-    tcuSet('tcUpRunTitle', 'Verifying');
-    tcuSet('tcUpPhase', 'Checking the SHA-256 of the download…');
-    return;
-  }
-  if (phase === 'done') {
-    TCU.downloading = false;
-    tcApplyNow();
-    return;
-  }
-  if (phase === 'error') { tcFail(p.error || 'The update failed.'); return; }
-  if (phase === 'cancelled') { tcFail('Download cancelled — nothing was installed.'); }
-}
-
-async function tcApplyNow() {
+async function updApplyNow() {
   if (TCU.applied) return;
   TCU.applied = true;
   TCU.downloading = false;
-  tcRunning('Installing', 'Closing Tree Client, swapping the launcher and opening it again…');
-  tcuShow('tcUpRunning', false);
-  const bar = tcuEl('tcUpBar'); if (bar) bar.style.width = '100%';
-  tcuSet('tcUpPct', '100%');
-  tcuSet('tcUpSpeed', '');
-  tcuSet('tcUpEta', '');
+  TCU.manual = false;
+  updSetStatus('Installing — Tree Client will close, swap and reopen on the new version…');
+  updSetErr('');
+  paintUpdProgress({ phase: 'verify', percent: 100, received: 0, total: 0 });
   let r = null;
   try { r = await window.ws.update.apply(); }
   catch (err) { r = { ok: false, error: (err && err.message) || String(err) }; }
   if (!r || !r.ok) {
     TCU.applied = false;
-    tcFail((r && r.error) || 'The installer helper did not start.');
+    updFail((r && r.error) || 'The installer helper did not start.');
   }
 }
-
-async function tcUpdateNow() {
-  const res = TCU.res;
-  if (!res || !res.hasUpdate || TCU.downloading) return;
-  if (res.manualInstall) {
-    try { window.ws.app.openExternal(res.releaseUrl || RELEASES_URL); } catch (_) { window.open(res.releaseUrl || RELEASES_URL, '_blank'); }
+function onTcUpdateProgress(p) {
+  const phase = String((p && p.phase) || '');
+  TCU.lastProgress = p;
+  if (phase === 'download' || phase === 'verify') { paintUpdProgress(p); return; }
+  if (phase === 'done') {
+    TCU.downloading = false;
+    paintUpdProgress({ phase: 'verify', percent: 100, received: p.received, total: p.total });
+    if (TCU.manual) updApplyNow();
     return;
   }
-  TCU.downloading = true;
-  tcRunning('Downloading', 'Starting the download…');
-
-  // An earlier run may have already downloaded and verified this exact build.
-  let info = null;
-  try { info = await window.ws.update.info(); } catch (_) {}
-  if (info && info.staged === res.latest) { tcApplyNow(); return; }
-
+  if (phase === 'error') { if (TCU.manual) updFail(p.error || 'The update failed.'); return; }
+  if (phase === 'cancelled') { if (TCU.manual) updFail('Download cancelled — nothing was installed.'); }
+}
+async function updManualCheck() {
+  const btn = tcuEl('btnUpdCheck');
+  if (btn) btn.disabled = true;
+  TCU.manual = true;
+  TCU.readyNotified = false;
+  updSetErr('');
+  updShowProgress(false);
+  updSetStatus('Checking for a signed release…');
+  let res = null;
+  try { res = await window.ws.update.check({ force: true }); }
+  catch (err) { res = { ok: false, error: (err && err.message) || String(err) }; }
+  TCU.res = res || null;
+  if (!res || !res.ok) { updFail((res && res.error) || 'Could not reach GitHub.'); return; }
+  if (res.hasUpdate && res.notes) {
+    const n = tcuEl('updNotes'); if (n) n.innerHTML = tcNotesHTML(res.notes);
+    const w = tcuEl('updNotesWrap'); if (w) w.hidden = false;
+    const t = tcuEl('updNotesTitle'); if (t) t.textContent = "What's new in v" + (res.latest || '');
+  }
+  if (!res.hasUpdate) {
+    updSetStatus('Tree Client is up to date (v' + (res.current || '') + ').');
+    toast('Tree Client is up to date', 'good');
+    if (btn) btn.disabled = false;
+    TCU.manual = false;
+    return;
+  }
+  if (res.manualInstall) {
+    updSetStatus('Version ' + res.latest + ' needs the installer — this build is too far behind for a safe in-place update.');
+    if (btn) btn.disabled = false;
+    TCU.manual = false;
+    return;
+  }
+  // Already downloaded (e.g. by the boot flow) and verified: install now.
+  const info = await updInfoSafe();
+  if (info && info.staged === res.latest && info.phase === 'ready') { updApplyNow(); return; }
+  updSetStatus('Version ' + res.latest + ' found — downloading…');
   let r = null;
   try { r = await window.ws.update.download(); }
   catch (err) { r = { ok: false, error: (err && err.message) || String(err) }; }
-  if (!r || !r.ok) { tcFail((r && r.error) || 'The download did not start.'); return; }
-  TCU.op = r.op || '';
-}
-
-async function tcLater() {
-  const v = (TCU.res && TCU.res.latest) || '';
-  try { await window.ws.update.later({ version: v }); } catch (_) {}
-  const ov = tcuEl('tcUpdateOverlay');
-  if (ov) ov.classList.remove('open');
-  toast('Later — Tree Client will ask again after the next release', 'good');
-}
-
-async function tcCheck(force, quiet) {
-  const hint = tcuEl('upStatusHint');
-  if (hint) hint.textContent = 'Checking GitHub for a signed release…';
-  let res = null;
-  try { res = await window.ws.update.check({ force: !!force }); }
-  catch (err) { res = { ok: false, error: (err && err.message) || String(err) }; }
-  TCU.res = res || null;
-
-  if (res && res.ok) {
-    const latest = tcuEl('upLatestVer');
-    if (latest) latest.textContent = res.latest ? ('v' + res.latest + (res.hasUpdate ? ' available' : '')) : '—';
-    if (hint) {
-      hint.textContent = res.hasUpdate
-        ? ('Version ' + res.latest + ' is available' + (res.skipped ? ' — press Check again to install it.' : '.'))
-        : ('Tree Client is up to date (v' + (res.current || '') + ').');
+  if (!r || !r.ok) {
+    if (r && /already running/i.test(r.error || '')) {
+      // The boot flow is downloading this same update; progress events and
+      // the done handler above will carry it into the install.
+      TCU.downloading = true;
+      return;
     }
-    if (res.hasUpdate && (!res.skipped || force)) openTcUpdate(res);
-    else if (!res.hasUpdate && !quiet) toast('Tree Client is up to date', 'good');
-    return res;
+    updFail((r && r.error) || 'The download did not start.');
+    return;
   }
-
-  if (hint) hint.textContent = (res && res.error) || 'Could not reach GitHub.';
-  if (!quiet) toast((res && res.error) || 'Could not check for updates', 'bad');
-  return res;
+  TCU.op = r.op || '';
+  TCU.downloading = true;
 }
-
 function bindLauncherUpdate() {
-  const close = tcuEl('btnTcUpClose');
-  if (close && !close.dataset.bound) {
-    close.dataset.bound = '1';
-    close.onclick = () => { const ov = tcuEl('tcUpdateOverlay'); if (ov) ov.classList.remove('open'); };
+  const check = tcuEl('btnUpdCheck');
+  if (check && !check.dataset.bound) {
+    check.dataset.bound = '1';
+    check.onclick = () => { updManualCheck(); };
   }
-  const later = tcuEl('btnTcUpLater');
-  if (later && !later.dataset.bound) { later.dataset.bound = '1'; later.onclick = () => tcLater(); }
-  const now = tcuEl('btnTcUpNow');
-  if (now && !now.dataset.bound) { now.dataset.bound = '1'; now.onclick = () => tcUpdateNow(); }
-  const details = tcuEl('btnTcUpDetails');
-  if (details && !details.dataset.bound) {
-    details.dataset.bound = '1';
-    details.onclick = () => {
-      const url = (TCU.res && TCU.res.releaseUrl) || RELEASES_URL;
-      try { window.ws.app.openExternal(url); } catch (_) { try { window.open(url, '_blank'); } catch (_) {} }
-    };
-  }
-  const cancel = tcuEl('btnTcUpCancel');
+  const cancel = tcuEl('btnUpdCancel');
   if (cancel && !cancel.dataset.bound) {
     cancel.dataset.bound = '1';
     cancel.onclick = () => { try { window.ws.update.cancel(); } catch (_) {} };
   }
-  const check = tcuEl('btnCheckUpdates');
-  if (check && !check.dataset.bound) { check.dataset.bound = '1'; check.onclick = () => tcCheck(true, false); }
 }
-
 async function initLauncherUpdate() {
   bindLauncherUpdate();
   if (TCU.checked) return;
   TCU.checked = true;
-  await tcCheck(false, true);
+  await refreshUpdPage();
+  const tick = async () => {
+    const info = await updInfoSafe();
+    if (!info) return;
+    await paintUpdInfo(info);
+    if (info.phase === 'ready' && !TCU.readyNotified) {
+      TCU.readyNotified = true;
+      toast('Update downloaded — Tree Client installs it automatically on the next launch', 'good', 6000);
+    }
+  };
+  tick();
+  TCU.readyTimer = setInterval(tick, 6000);
+}
+/* Loading-screen gate: hold the splash while the boot check/download runs
+   (fast path), but never trap the user — a slow network gives up to the
+   main UI and the update simply lands on the next launch. */
+async function gateBootForUpdate() {
+  const t0 = Date.now();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  try { bootStage(88, 'Checking for updates…'); } catch (_) {}
+  while (Date.now() - t0 < 25000) {
+    let info = null;
+    try { info = await window.ws.update.info(); } catch (_) { return; }
+    if (!info || !info.phase || info.phase === 'idle') { await sleep(200); continue; }
+    const elapsed = Date.now() - t0;
+    if (info.phase === 'checking') {
+      if (elapsed > 3500) return;
+      await sleep(200);
+      continue;
+    }
+    if (info.phase === 'downloading') {
+      const pct = Number(info.percent) || 0;
+      try { bootStage(88 + pct * 0.11, 'Updating Tree Client' + (info.latest ? ' v' + info.latest : '') + ' — ' + Math.round(pct) + '%'); } catch (_) {}
+      await sleep(250);
+      continue;
+    }
+    if (info.phase === 'applying') {
+      try { bootStage(99, 'Installing update…'); } catch (_) {}
+      await sleep(250);
+      continue;
+    }
+    return;
+  }
 }
 
 /* ================= subscription routing ================= */

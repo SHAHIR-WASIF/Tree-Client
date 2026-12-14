@@ -39,6 +39,7 @@
       </div>
 
       <nav class="nav-tabs" role="tablist">
+        <i class="nav-pill" aria-hidden="true"></i>
         <button class="nav-tab is-active" data-page="home" data-tip="Home">
           <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 5h11a5 5 0 0 1 5 5.8l-.9 4.7a3 3 0 0 1-5.3 1.4L14.6 15H9.4l-1.7 1.9a3 3 0 0 1-5.3-1.4l-.9-4.7A5 5 0 0 1 6.5 5z"/><path d="M8 9.3v4.4M5.8 11.5h4.4"/><path d="M15.6 10h.01M18.1 12.6h.01" stroke-width="2.6"/></g></svg>
           <span class="nav-label">Home</span>
@@ -63,9 +64,14 @@
           <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.9-.9L3 20.2l1.1-4.6a8.5 8.5 0 1 1 16.9-4.1z"/><path d="M8.2 10.2h7.6M8.2 13.4h4.6"/></g></svg>
           <span class="nav-label">Tree House</span><span class="nav-badge" id="socialBadge" hidden></span>
         </button>
+        <button class="nav-tab" data-page="updates" data-tip="Launcher updates">
+          <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10M7.5 8.5 12 13l4.5-4.5" /><path d="M4 17.5v1.7A1.8 1.8 0 0 0 5.8 21h12.4A1.8 1.8 0 0 0 20 19.2v-1.7" /></g></svg>
+          <span class="nav-label">Updates</span><span class="nav-badge" id="updBadge" hidden>!</span>
+        </button>
       </nav>
 
       <div class="sidebar-foot">
+        <i class="nav-pill" aria-hidden="true"></i>
         <button class="side-action" id="btnDiscord" data-tip="Join our Discord">
           <svg viewBox="0 0 24 24"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.319 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.873-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .078-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .079.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.128 12.3 12.3 0 0 1-1.873.891.077.077 0 0 0-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 0 0 .084.029 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.055c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.029ZM8.02 15.331c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418Zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418Z"/></svg>
           <span class="nav-label">Discord</span>
@@ -420,6 +426,43 @@
           <div id="socialReactRoot"><div class="mp-empty">Loading chat…</div></div>
         </section>
 
+        <!-- ================= UPDATES ================= -->
+        <section class="page" id="page-updates">
+          <header class="page-head">
+            <div>
+              <div class="eyebrow">Launcher</div>
+              <h1 class="page-title">Updates</h1>
+              <p class="page-sub">Tree Client keeps itself current. Checks run automatically while the loading screen is up, and a found update downloads and installs on its own.</p>
+            </div>
+          </header>
+          <div class="card upd-card m3x-rise" style="--d:60ms">
+            <div class="up-rows">
+              <div class="up-row"><span>Current version</span><b id="updCurVer">…</b></div>
+              <div class="up-row"><span>Latest release</span><b id="updLatestVer">—</b></div>
+            </div>
+            <div class="hint upd-status" id="updStatus">Checking…</div>
+            <div class="field-row">
+              <button class="btn btn-filled" id="btnUpdCheck" data-tip="Check for a newer signed release">Check for updates</button>
+              <button class="btn btn-tonal" id="btnUpdCancel" data-tip="Stop the download" hidden>Cancel</button>
+            </div>
+            <div id="updProgWrap" hidden>
+              <div class="progress-track"><div class="progress-bar" id="updBar"></div></div>
+              <div class="tc-up-stats">
+                <span><b id="updPct">0%</b></span>
+                <span id="updSize"></span>
+                <span id="updSpeed"></span>
+                <span id="updEta"></span>
+              </div>
+            </div>
+            <div class="tc-up-error" id="updErr" hidden></div>
+            <section id="updNotesWrap" hidden>
+              <h3 class="card-title" id="updNotesTitle">What's new</h3>
+              <div class="tc-up-notes" id="updNotes"></div>
+            </section>
+            <div class="hint">Updates are signed and hash-verified before anything is installed. Your instances, mods, accounts and settings are never touched — only the launcher itself is replaced.</div>
+          </div>
+        </section>
+
         <!-- ================= PLAYER ================= -->
         <section class="page" id="page-player">
           <header class="page-head">
@@ -531,7 +574,7 @@
 
           <div class="settings-layout">
             <aside class="settings-rail">
-              <nav class="settings-nav" id="settingsNav" role="tablist" aria-label="Settings sections">
+              <nav class="settings-nav" id="settingsNav" role="tablist" aria-label="Settings sections"><i class="settings-pill" aria-hidden="true"></i>
                 <button class="settings-tab is-active" data-settings-tab="performance" role="tab">
                   <svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19a9 9 0 1 1 15 0"/><path d="M12 14.5 15.5 9"/><path d="M12 14.5h.01" stroke-width="2.4"/></g></svg><span>Performance</span>
                 </button>
@@ -719,20 +762,6 @@
                     <div class="hint" id="migrateHint">Close Minecraft and stop servers first. Every file is copied and verified, then the old folder is deleted completely.</div>
                   </div>
 
-                  <div class="card">
-                    <h3 class="card-title">Updates</h3>
-                    <p class="card-sub">Tree Client updates itself from signed GitHub releases. Your instances, mods, accounts and settings are never touched.</p>
-                    <div class="up-rows">
-                      <div class="up-row"><span>Current version</span><b id="upCurVer">…</b></div>
-                      <div class="up-row"><span>Latest release</span><b id="upLatestVer">—</b></div>
-                    </div>
-                    <div class="field-row">
-                      <button class="btn btn-filled" id="btnCheckUpdates" data-tip="Ask GitHub for a newer signed release">Check for updates</button>
-                      <button class="btn btn-tonal" id="btnOpenReleases" data-tip="Open the releases page to download the latest version"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M7.8 10.8 12 15l4.2-4.2"/><path d="M4 17.5v1.7A1.8 1.8 0 0 0 5.8 21h12.4A1.8 1.8 0 0 0 20 19.2v-1.7"/></g></svg></button>
-                    </div>
-                    <div class="hint" id="upStatusHint">Updates are signed and hash-verified before anything is installed.</div>
-                  </div>
-
                   <div class="card card-danger">
                     <h3 class="card-title">Reset launcher</h3>
                     <p class="card-sub">Delete <b>everything</b>: all accounts, all instances with their worlds and mods, downloaded runtimes and settings. This cannot be undone.</p>
@@ -821,6 +850,17 @@
                   <p>What changed in recent versions.</p>
                 </div>
                 <div class="card changelog-card">
+                  <div class="changelog-head">
+                    <span class="badge client">v4.0.0</span>
+                    <span class="changelog-date">December 14, 2026</span>
+                  </div>
+                  <ul class="changelog-list">
+                    <li><b>Player and Tree House, rebuilt in Material 3 Expressive.</b> The skin page is now three clear blocks — Skin, Cape and Apply — each with an icon header and a status pill that always shows what is equipped. The 3D preview sits on a glowing stage, and the animation and model pickers are springy segmented controls whose pill slides to the active choice. Tree House panels are grouped into titled sections, message bubbles got expressive shapes with a soft spring entrance, and the composer lifts and glows when focused.</li>
+                    <li><b>Animated navigation.</b> A spring pill slides to the active item in the main sidebar and in the Settings rail, so every section change moves as one shared motion — the same language as the skin pickers.</li>
+                    <li><b>New Updates section.</b> A dedicated page with your current version, the latest release, release notes and one Check for updates button. Updates are checked automatically while the loading screen is up; a found update downloads and installs on its own — no prompts, no extra clicks. The old GitHub redirect button is gone.</li>
+                    <li><b>Update checks are fast again.</b> The check no longer uses the rate-limited GitHub API (shared 60 requests/hour per network), so it resolves through the release redirect + signed manifest in a moment instead of waiting on quota or failing.</li>
+                    <li><b>More reliable automatic installs.</b> The swap helper retries files that are still busy (antivirus, just-exited handles), relaunches the launcher on every failure path so a failed update can never leave a dead window, cleans up its staged files and records, and keeps the previous build one rename away until the new one proves it starts.</li>
+                  </ul>
                   <div class="changelog-head">
                     <span class="badge client">v3.0.0</span>
                     <span class="changelog-date">December 13, 2026</span>
@@ -1767,57 +1807,6 @@
         </div>
         <div class="sheet-actions" id="upRunning" hidden>
           <button class="btn btn-tonal" id="btnUpCancel" data-tip="Stop updating and play with the current files">Cancel</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="overlay" id="tcUpdateOverlay">
-    <div class="sheet tc-update-sheet">
-      <div class="sheet-head">
-        <div class="content-title-wrap">
-          <div>
-            <div class="eyebrow">Launcher update</div>
-            <h2 class="sheet-title" id="tcUpTitle">Update available</h2>
-          </div>
-          <span class="badge" id="tcUpBadge"></span>
-        </div>
-        <button class="icon-btn" id="btnTcUpClose" data-tip="Close and stay on this version"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></g></svg></button>
-      </div>
-      <div class="sheet-body is-body">
-        <section class="is-sec" id="tcUpAboutSec">
-          <div class="is-sec-head">
-            <h3>What changed</h3>
-            <p class="tc-up-meta" id="tcUpMeta">Reading the release…</p>
-          </div>
-          <div class="tc-up-notes" id="tcUpNotes"></div>
-        </section>
-        <section class="is-sec" id="tcUpRunSec" hidden>
-          <div class="is-sec-head">
-            <h3 id="tcUpRunTitle">Downloading</h3>
-            <p id="tcUpPhase">Starting…</p>
-          </div>
-          <div class="progress-track" id="tcUpTrack" hidden><div class="progress-bar" id="tcUpBar"></div></div>
-          <div class="tc-up-stats" id="tcUpStats" hidden>
-            <span><b id="tcUpPct">0%</b></span>
-            <span id="tcUpSize"></span>
-            <span id="tcUpSpeed"></span>
-            <span id="tcUpEta"></span>
-          </div>
-        </section>
-        <section class="is-sec" id="tcUpErrSec" hidden>
-          <div class="tc-up-error" id="tcUpError"></div>
-        </section>
-      </div>
-      <div class="sheet-foot">
-        <div class="fs-hint" id="tcUpHint">Your worlds, mods, accounts and settings stay exactly where they are — only the launcher itself is replaced.</div>
-        <div class="sheet-actions" id="tcUpChoices">
-          <button class="btn btn-tonal" id="btnTcUpLater" data-tip="Skip this version and ask again after the next release">Later</button>
-          <button class="btn btn-tonal" id="btnTcUpDetails" data-tip="Open this release on GitHub">Release page</button>
-          <button class="btn btn-filled" id="btnTcUpNow" data-tip="Download, verify and restart into the new version">Update now</button>
-        </div>
-        <div class="sheet-actions" id="tcUpRunning" hidden>
-          <button class="btn btn-tonal" id="btnTcUpCancel" data-tip="Stop the download and keep this version">Cancel</button>
         </div>
       </div>
     </div>

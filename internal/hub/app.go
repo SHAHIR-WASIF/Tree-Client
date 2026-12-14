@@ -699,4 +699,8 @@ func (h *Hub) Quit() { h.winQuit() }
 func (h *Hub) Startup() {
 	go h.store.SweepTrash()
 	h.cleanupObsoleteDataRoot()
+	// Signed-update check starts with the process, in parallel with the
+	// window: by the time the loading screen paints, the answer is usually
+	// already on its way.
+	go h.autoUpdateBoot()
 }

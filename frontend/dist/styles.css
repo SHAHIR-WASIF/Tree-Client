@@ -5621,3 +5621,48 @@ button,
     transition: none !important;
   }
 }
+
+/* ============================================================================
+   4.0 — sliding nav pills + Updates page
+   Same spring language as the player segmented controls: one pill slides
+   to the active tab in the main sidebar and the Settings rail.
+   ========================================================================== */
+.nav-tabs, .sidebar-foot, .settings-nav { position: relative; }
+.nav-pill, .settings-pill {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0;
+  border-radius: 12px; pointer-events: none;
+  transition: transform 0.5s var(--ease-spring), width 0.5s var(--ease-spring),
+    height 0.5s var(--ease-spring), opacity 0.3s var(--ease-emph);
+}
+.nav-pill { background: var(--accent-dim); border: 1px solid rgb(var(--accent-rgb) / 0.24); }
+.settings-pill { background: var(--md-primary-container); }
+.nav-tabs.pill-on .nav-pill,
+.sidebar-foot.pill-on .nav-pill,
+.settings-nav.pill-on .settings-pill { opacity: 1; }
+.sidebar .nav-tab, .settings-tab { position: relative; z-index: 1; border-radius: 12px; }
+.settings-nav .settings-tab.is-active { background: transparent; border-color: transparent; }
+
+/* updates page */
+#page-updates.is-active .m3x-rise,
+#page-updates.is-active .page-head {
+  animation: m3x-rise 0.55s var(--ease-emph) backwards;
+  animation-delay: var(--d, 0ms);
+}
+#page-updates.is-active .page-head { animation-delay: 0ms; }
+#page-updates .btn {
+  transition: transform 0.16s var(--ease-spring), background-color 0.25s var(--ease-emph),
+    border-color 0.25s var(--ease-emph), color 0.25s var(--ease-emph),
+    box-shadow 0.25s var(--ease-emph), opacity 0.2s var(--ease-emph);
+}
+#page-updates .btn:active:not(:disabled) { transform: scale(0.96); }
+.upd-card { border-radius: 26px 26px 26px 10px; max-width: 760px; }
+.upd-status { font-size: 13px; color: var(--text-2); min-height: 1.45em; }
+#updBadge { animation: m3x-pop 0.3s var(--ease-spring) backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-pill, .settings-pill,
+  #page-updates .m3x-rise, #page-updates .page-head, #updBadge {
+    animation: none !important;
+    transition: none !important;
+  }
+}

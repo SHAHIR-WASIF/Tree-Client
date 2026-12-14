@@ -41,7 +41,6 @@ type releaseOpts struct {
 	bundleServe []byte // bytes the server actually returns (defaults to bundle)
 	mutate      func(*Manifest)
 	sigMutate   func([]byte) []byte
-	digest      string // overrides the exe digest reported by the API
 }
 
 // startRelease serves /releases/latest plus the three assets of one release.
@@ -80,56 +79,37 @@ func startRelease(t *testing.T, o releaseOpts) *httptest.Server {
 		sig = o.sigMutate(sig)
 	}
 	sigBytes := []byte(hex.EncodeToString(sig) + "\n")
-	digest := o.digest
-	if digest == "" {
-		digest = "sha256:" + exeSum
-	}
 
 	var base string
 	mux := http.NewServeMux()
-	mux.HandleFunc("/repos/"+RepoOwner+"/"+RepoName+"/releases/latest", func(w http.ResponseWriter, r *http.Request) {
-		assets := []map[string]any{
-			{"name": ManifestAsset, "size": len(manBytes), "browser_download_url": base + "/dl/update.json"},
-			{"name": SignatureAsset, "size": len(sigBytes), "browser_download_url": base + "/dl/update.json.sig"},
-			{"name": "TreeClient.exe", "size": len(o.exe), "browser_download_url": base + "/dl/TreeClient.exe", "digest": digest},
-		}
-		if bundleServed != nil {
-			assets = append(assets, map[string]any{
-				"name":                 man.Bundle.Name,
-				"size":                 len(bundleServed),
-				"browser_download_url": base + "/dl/assets.zip",
-				"digest":               "sha256:" + man.Bundle.SHA256,
-			})
-		}
-		rel := map[string]any{
-			"tag_name":     "v" + o.version,
-			"name":         "Tree Client " + o.version,
-			"body":         "",
-			"draft":        false,
-			"prerelease":   false,
-			"published_at": "2026-01-01T00:00:00Z",
-			"html_url":     base + "/releases/v" + o.version,
-			"assets":       assets,
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(rel)
+	tag := "v" + o.version
+	// The updater resolves the latest release the way a browser would: the
+	// /latest/download URL redirects to the tag page, and the assets hang off
+	// the tag. Serve both hops so the redirect logic is exercised for real.
+	mux.HandleFunc("/repos/"+RepoOwner+"/"+RepoName+"/releases/latest/download/"+ManifestAsset, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, base+"/releases/tag/"+tag+"/"+ManifestAsset, http.StatusFound)
 	})
-	mux.HandleFunc("/repos/"+RepoOwner+"/"+RepoName+"/releases", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("[]"))
+	mux.HandleFunc("/releases/tag/"+tag+"/"+ManifestAsset, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(manBytes)
 	})
-	mux.HandleFunc("/dl/update.json", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(manBytes) })
-	mux.HandleFunc("/dl/update.json.sig", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(sigBytes) })
-	mux.HandleFunc("/dl/TreeClient.exe", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(o.exe) })
+	mux.HandleFunc("/repos/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/"+SignatureAsset, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(sigBytes)
+	})
+	mux.HandleFunc("/repos/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/TreeClient.exe", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(o.exe)
+	})
 	if bundleServed != nil {
-		mux.HandleFunc("/dl/assets.zip", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(bundleServed) })
+		mux.HandleFunc("/repos/"+RepoOwner+"/"+RepoName+"/releases/download/"+tag+"/"+man.Bundle.Name, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write(bundleServed)
+		})
 	}
 
 	srv := httptest.NewServer(mux)
 	base = srv.URL
-	prev := APIBase
-	APIBase = srv.URL
+	prev := WebBase
+	WebBase = srv.URL
 	t.Cleanup(func() {
-		APIBase = prev
+		WebBase = prev
 		srv.Close()
 	})
 	return srv
@@ -196,28 +176,30 @@ func TestCheckRejectsTamperedSignature(t *testing.T) {
 	}
 }
 
-func TestCheckRejectsHashThatDisagreesWithGitHub(t *testing.T) {
-	startRelease(t, releaseOpts{
-		version: "3.1.0",
-		exe:     []byte("bytes"),
-		// A valid signature over a manifest that describes different bytes than
-		// the ones the server stored: the API digest is the tie-breaker.
-		mutate: func(m *Manifest) {
-			m.Asset.SHA256 = strings.Repeat("ab", 32)
-		},
-		digest: "sha256:" + strings.Repeat("cd", 32),
-	})
+func TestLatestWithoutManifestFailsFast(t *testing.T) {
+	// A latest release that predates the manifest (404 on the download URL)
+	// is a clean, fast failure — not a long scan and never an update.
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	prev := WebBase
+	WebBase = srv.URL
+	t.Cleanup(func() { WebBase = prev })
+
 	m := &Manager{Current: "3.0.0", Dir: t.TempDir()}
 	res := m.Check(context.Background(), true)
 	if res["ok"] == true {
-		t.Fatalf("digest disagreement was accepted: %+v", res)
+		t.Fatalf("a manifest-less latest release was accepted: %+v", res)
+	}
+	if !strings.Contains(str(res["error"]), "manifest") {
+		t.Fatalf("error did not name the manifest: %q", res["error"])
 	}
 }
 
 func TestDownloadRejectsCorruptBytes(t *testing.T) {
 	exe := []byte("good bytes")
-	// Manifest claims a hash for different content, but the API digest matches
-	// the manifest, so the check passes and the download is what catches it.
+	// The manifest (validly signed) describes different bytes than the ones
+	// served: the check passes on the signature, the download hash catches it.
 	startRelease(t, releaseOpts{
 		version: "3.1.0",
 		exe:     exe,
@@ -226,16 +208,10 @@ func TestDownloadRejectsCorruptBytes(t *testing.T) {
 			m.Asset.SHA256 = hex.EncodeToString(wrong[:])
 			m.Asset.Size = int64(len(exe))
 		},
-		digest: "",
 	})
 	m := &Manager{Current: "3.0.0", Dir: t.TempDir()}
 	if res := m.Check(context.Background(), true); res["ok"] != true {
-		// digest is derived from the real bytes; a mismatch here is the check
-		// doing its job. Either way the update must not be installable.
-		if res["ok"] != false {
-			t.Fatalf("unexpected check state: %+v", res)
-		}
-		return
+		t.Fatalf("check failed: %v", res["error"])
 	}
 	final := m.Download(context.Background(), "op", nil)
 	if final["ok"] == true {
@@ -311,9 +287,9 @@ func TestTamperedBundleLeavesNothingStaged(t *testing.T) {
 	}
 }
 
-// A manifest that promises a bundle the release does not carry is a broken
-// release, not a silent exe-only update.
-func TestBundleMissingFromReleaseIsRefused(t *testing.T) {
+// A manifest that promises a bundle the release does not carry must fail the
+// download as a whole: no exe left behind, no staged.json, nothing to apply.
+func TestBundleMissingFailsDownload(t *testing.T) {
 	startRelease(t, releaseOpts{
 		version: "3.1.0",
 		exe:     []byte("launcher bytes"),
@@ -322,12 +298,21 @@ func TestBundleMissingFromReleaseIsRefused(t *testing.T) {
 		},
 	})
 	m := &Manager{Current: "3.0.0", Dir: t.TempDir()}
-	res := m.Check(context.Background(), true)
-	if res["ok"] == true {
-		t.Fatalf("a missing bundle was accepted: %+v", res)
+	if res := m.Check(context.Background(), true); res["ok"] != true {
+		t.Fatalf("check: %v", res["error"])
 	}
-	if !strings.Contains(str(res["error"]), "assets.zip") {
-		t.Fatalf("error did not name the asset: %q", res["error"])
+	final := m.Download(context.Background(), "op", nil)
+	if final["ok"] == true {
+		t.Fatalf("a missing bundle was accepted: %+v", final)
+	}
+	if !strings.Contains(str(final["error"]), "assets.zip") {
+		t.Fatalf("error did not name the asset: %q", final["error"])
+	}
+	if _, err := os.Stat(filepath.Join(m.Dir, "3.1.0", "TreeClient.exe")); err == nil {
+		t.Fatalf("the exe was left staged after the bundle failed")
+	}
+	if util.FileExists(filepath.Join(m.Dir, "staged.json")) {
+		t.Fatalf("staged.json was written for a half-finished update")
 	}
 }
 
@@ -387,6 +372,9 @@ func TestCleanStale(t *testing.T) {
 	}
 
 	// With a job in flight nothing may be deleted.
+	if err := os.MkdirAll(ver, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(part, []byte("half"), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,7 @@ package updater
 
 import (
 	"os/exec"
+	"path/filepath"
 	"time"
 )
 
@@ -22,9 +23,13 @@ func spawnDetached(exe string, args ...string) error {
 }
 
 func detachedCommand(exe string, args ...string) (*exec.Cmd, error) {
-	return exec.Command(exe, args...), nil
+	cmd := exec.Command(exe, args...)
+	cmd.Dir = filepath.Dir(exe)
+	return cmd, nil
 }
 
 func waitForProcess(pid int, timeout time.Duration) {
 	time.Sleep(50 * time.Millisecond)
 }
+
+func processAlive(pid int) bool { return false }

@@ -309,6 +309,7 @@
       download: function () { return invoke('update:download', []); },
       cancel: function () { return invoke('update:cancel', []); },
       apply: function () { return invoke('update:apply', []); },
+      mainReady: function () { return invoke('update:mainReady', []); },
       later: function (opts) { return invoke('update:later', [opts || {}]); },
       openData: function () { return invoke('update:openData', []); },
     },

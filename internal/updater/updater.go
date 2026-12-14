@@ -60,10 +60,16 @@ const (
 	checkTTL = 5 * time.Minute
 )
 
-// APIBase is a variable, not a constant, so the tests can point the whole
+// WebBase is a variable, not a constant, so the tests can point the whole
 // updater at a local release server and exercise signature verification,
 // manifest resolution and download hashing end to end.
-var APIBase = "https://api.github.com"
+//
+// The web host (github.com), not the API host: resolving "the latest release"
+// through the anonymous API burned the shared 60-requests/hour/IP quota and
+// made checks slow or outright refused on busy networks. The /releases/latest
+// web redirect answers the same question with no quota at all, and the signed
+// manifest — fetched from the redirect target — remains the trust root.
+var WebBase = "https://github.com"
 
 // Asset is one downloadable file inside a release.
 type Asset struct {
@@ -90,33 +96,23 @@ type Manifest struct {
 	Bundle *Asset `json:"bundle,omitempty"`
 }
 
-/* ------------------------------- github api -------------------------------- */
+/* ------------------------------ release lookup ------------------------------ */
 
-type ghAsset struct {
-	Name   string `json:"name"`
-	Size   int64  `json:"size"`
-	URL    string `json:"browser_download_url"`
-	Digest string `json:"digest"` // "sha256:<hex>" on newer API versions
-}
-
-type ghRelease struct {
-	Tag         string    `json:"tag_name"`
-	Name        string    `json:"name"`
-	Body        string    `json:"body"`
-	Draft       bool      `json:"draft"`
-	Prerelease  bool      `json:"prerelease"`
-	PublishedAt string    `json:"published_at"`
-	HTMLURL     string    `json:"html_url"`
-	Assets      []ghAsset `json:"assets"`
-}
-
-func (rel *ghRelease) asset(name string) (ghAsset, bool) {
-	for _, a := range rel.Assets {
-		if strings.EqualFold(a.Name, name) {
-			return a, true
+// tagFromPath pulls the tag out of a release URL path
+// (/OWNER/REPO/releases/tag/vX.Y.Z/...). The /releases/latest/download redirect
+// lands there, which is how the newest tag is learned without the API.
+func tagFromPath(p string) string {
+	parts := strings.Split(p, "/")
+	for i, s := range parts {
+		if s == "tag" && i+1 < len(parts) && parts[i+1] != "" {
+			return parts[i+1]
 		}
 	}
-	return ghAsset{}, false
+	return ""
+}
+
+func downloadURL(tag, name string) string {
+	return WebBase + "/repos/" + RepoOwner + "/" + RepoName + "/releases/download/" + tag + "/" + name
 }
 
 /* -------------------------------- manager ---------------------------------- */
@@ -137,7 +133,6 @@ type Manager struct {
 	manifest  *Manifest
 	assetURL  string
 	bundleURL string
-	release   *ghRelease
 }
 
 func (m *Manager) client() *http.Client {
@@ -145,6 +140,16 @@ func (m *Manager) client() *http.Client {
 		return m.Client
 	}
 	return &http.Client{Timeout: 90 * time.Second}
+}
+
+// downloadClient streams release assets. It deliberately has no total
+// timeout: a 16 MB exe on a slow link takes longer than any sane request
+// budget, and the caller's context is what bounds the transfer.
+func (m *Manager) downloadClient() *http.Client {
+	if m.Client != nil {
+		return m.Client
+	}
+	return &http.Client{}
 }
 
 // get is the only place a GitHub request is built, so the headers (and the
@@ -163,10 +168,6 @@ func (m *Manager) get(ctx context.Context, url string, limit int64) ([]byte, htt
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		// 403 here is the anonymous rate limit, not a missing repo. Say which.
-		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
-			return nil, resp.Header, fmt.Errorf("GitHub is rate-limiting this PC right now — try again later")
-		}
 		return nil, resp.Header, fmt.Errorf("GitHub answered %d for %s", resp.StatusCode, url)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
@@ -177,22 +178,6 @@ func (m *Manager) get(ctx context.Context, url string, limit int64) ([]byte, htt
 		return nil, resp.Header, fmt.Errorf("response from %s is larger than expected", url)
 	}
 	return body, resp.Header, nil
-}
-
-func (m *Manager) releases(ctx context.Context, path string) ([]ghRelease, error) {
-	body, _, err := m.get(ctx, APIBase+"/repos/"+RepoOwner+"/"+RepoName+path, 4<<20)
-	if err != nil {
-		return nil, err
-	}
-	var one ghRelease
-	if json.Unmarshal(body, &one) == nil && one.Tag != "" {
-		return []ghRelease{one}, nil
-	}
-	var many []ghRelease
-	if err := json.Unmarshal(body, &many); err != nil {
-		return nil, err
-	}
-	return many, nil
 }
 
 /* --------------------------------- check ----------------------------------- */
@@ -215,7 +200,7 @@ func (m *Manager) Check(ctx context.Context, force bool) map[string]any {
 		"repo":      RepoOwner + "/" + RepoName,
 	}
 
-	rel, man, asset, err := m.resolve(ctx)
+	tag, man, assetURL, bundleURL, err := m.resolve(ctx)
 	if err != nil {
 		res["error"] = err.Error()
 		m.noteError(err)
@@ -228,15 +213,15 @@ func (m *Manager) Check(ctx context.Context, force bool) map[string]any {
 
 	res["ok"] = true
 	res["latest"] = man.Version
-	res["tag"] = rel.Tag
+	res["tag"] = tag
 	res["hasUpdate"] = newer
 	res["skipped"] = skipped
 	res["notes"] = man.Notes
 	res["publishedAt"] = man.Published
 	res["size"] = man.Asset.Size
 	res["sha256"] = man.Asset.SHA256
-	res["asset"] = asset.Name
-	res["releaseUrl"] = rel.HTMLURL
+	res["asset"] = man.Asset.Name
+	res["releaseUrl"] = WebBase + "/repos/" + RepoOwner + "/" + RepoName + "/releases/tag/" + tag
 	res["manualInstall"] = manual
 	if manual {
 		res["error"] = "This release needs a manual install — too many versions were skipped for a safe in-place update."
@@ -249,141 +234,92 @@ func (m *Manager) Check(ctx context.Context, force bool) map[string]any {
 	m.last = res
 	m.lastAt = time.Now()
 	m.manifest = man
-	m.assetURL = asset.URL
-	m.bundleURL = ""
-	if man.Bundle != nil {
-		if b, ok := rel.asset(man.Bundle.Name); ok {
-			m.bundleURL = b.URL
-		}
-	}
-	m.release = rel
+	m.assetURL = assetURL
+	m.bundleURL = bundleURL
 	m.mu.Unlock()
 	return res
 }
 
-// resolve finds the newest release that carries a signed manifest. The very
-// first public releases of this repo predate the updater and have no manifest,
-// so a bare /releases/latest is not enough: /releases/latest can point at one
-// of those. Fall back to scanning the recent list for the first release that
-// actually has both files.
-func (m *Manager) resolve(ctx context.Context) (*ghRelease, *Manifest, ghAsset, error) {
-	var candidates []ghRelease
-	latest, err := m.releases(ctx, "/releases/latest")
-	if err == nil {
-		candidates = append(candidates, latest...)
+// resolve finds the newest release that carries a signed manifest without
+// touching the GitHub API. /releases/latest/download/update.json redirects to
+// the newest release's asset (or 404s when that release predates the updater),
+// and the redirect target names the tag. The manifest bytes come straight from
+// that response; the signature is fetched from the same tag. Two small
+// requests, no anonymous-API quota, nothing to rate-limit.
+func (m *Manager) resolve(ctx context.Context) (string, *Manifest, string, string, error) {
+	repoPath := "/repos/" + RepoOwner + "/" + RepoName
+	manURL := WebBase + repoPath + "/releases/latest/download/" + ManifestAsset
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, manURL, nil)
+	if err != nil {
+		return "", nil, "", "", err
 	}
-	if list, err2 := m.releases(ctx, "/releases?per_page=15"); err2 == nil {
-		candidates = append(candidates, list...)
+	req.Header.Set("User-Agent", "TreeClient/"+m.Current)
+	resp, err := m.client().Do(req)
+	if err != nil {
+		return "", nil, "", "", err
 	}
-	if len(candidates) == 0 {
-		if err != nil {
-			return nil, nil, ghAsset{}, err
-		}
-		return nil, nil, ghAsset{}, errors.New("no releases found")
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return "", nil, "", "", errors.New("the latest release carries no signed update manifest yet")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", nil, "", "", fmt.Errorf("GitHub answered %d while looking for the latest release", resp.StatusCode)
+	}
+	tag := ""
+	if resp.Request != nil {
+		tag = tagFromPath(resp.Request.URL.Path)
+	}
+	if tag == "" {
+		return "", nil, "", "", errors.New("could not tell which release is the latest one")
+	}
+	manBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
+	if err != nil {
+		return "", nil, "", "", err
+	}
+	if int64(len(manBytes)) > maxManifestBytes {
+		return "", nil, "", "", errors.New("the update manifest is larger than expected")
 	}
 
-	var lastErr error
-	for i := range candidates {
-		rel := &candidates[i]
-		if rel.Draft {
-			continue
-		}
-		manAsset, ok := rel.asset(ManifestAsset)
-		if !ok {
-			continue
-		}
-		sigAsset, ok := rel.asset(SignatureAsset)
-		if !ok {
-			lastErr = errors.New("release " + rel.Tag + " has a manifest but no signature — refusing to use it")
-			continue
-		}
-		man, asset, err := m.loadManifest(ctx, rel, manAsset, sigAsset)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		return rel, man, asset, nil
-	}
-	if lastErr != nil {
-		return nil, nil, ghAsset{}, lastErr
-	}
-	return nil, nil, ghAsset{}, errors.New("no release carries a signed update manifest yet")
-}
-
-// loadManifest downloads the two small assets, verifies the signature over the
-// exact bytes, then validates every field the download step will rely on.
-func (m *Manager) loadManifest(ctx context.Context, rel *ghRelease, manAsset, sigAsset ghAsset) (*Manifest, ghAsset, error) {
-	manBytes, _, err := m.get(ctx, manAsset.URL, maxManifestBytes)
+	sigBytes, _, err := m.get(ctx, downloadURL(tag, SignatureAsset), maxSignatureBytes)
 	if err != nil {
-		return nil, ghAsset{}, err
-	}
-	sigBytes, _, err := m.get(ctx, sigAsset.URL, maxSignatureBytes)
-	if err != nil {
-		return nil, ghAsset{}, err
+		return "", nil, "", "", err
 	}
 	if err := VerifySignature(manBytes, sigBytes); err != nil {
-		return nil, ghAsset{}, fmt.Errorf("release %s: %w", rel.Tag, err)
+		return "", nil, "", "", fmt.Errorf("release %s: %w", tag, err)
 	}
 
 	var man Manifest
 	if err := json.Unmarshal(manBytes, &man); err != nil {
-		return nil, ghAsset{}, fmt.Errorf("release %s: manifest is not valid JSON", rel.Tag)
+		return "", nil, "", "", fmt.Errorf("release %s: manifest is not valid JSON", tag)
 	}
 	if man.Version == "" || len(strings.Split(man.Version, ".")) < 2 {
-		return nil, ghAsset{}, fmt.Errorf("release %s: manifest has no usable version", rel.Tag)
+		return "", nil, "", "", fmt.Errorf("release %s: manifest has no usable version", tag)
 	}
 	if man.Asset.Name == "" || man.Asset.Size <= 0 || len(man.Asset.SHA256) != 64 {
-		return nil, ghAsset{}, fmt.Errorf("release %s: manifest does not describe a verifiable exe", rel.Tag)
+		return "", nil, "", "", fmt.Errorf("release %s: manifest does not describe a verifiable exe", tag)
 	}
 	if _, err := hex.DecodeString(man.Asset.SHA256); err != nil {
-		return nil, ghAsset{}, fmt.Errorf("release %s: manifest SHA-256 is not hex", rel.Tag)
+		return "", nil, "", "", fmt.Errorf("release %s: manifest SHA-256 is not hex", tag)
 	}
 	// The signed tag and the release it arrived in have to agree, or a manifest
 	// could be lifted from one release into another.
-	if man.Tag != "" && rel.Tag != "" && !strings.EqualFold(man.Tag, rel.Tag) {
-		return nil, ghAsset{}, fmt.Errorf("release %s: manifest is for %s", rel.Tag, man.Tag)
+	if man.Tag != "" && !strings.EqualFold(man.Tag, tag) {
+		return "", nil, "", "", fmt.Errorf("release %s: manifest is for %s", tag, man.Tag)
 	}
-
-	asset, ok := rel.asset(man.Asset.Name)
-	if !ok {
-		return nil, ghAsset{}, fmt.Errorf("release %s does not contain %s", rel.Tag, man.Asset.Name)
-	}
-	if asset.Size > 0 && man.Asset.Size != asset.Size {
-		return nil, ghAsset{}, fmt.Errorf("release %s: %s is %d bytes, manifest says %d", rel.Tag, man.Asset.Name, asset.Size, man.Asset.Size)
-	}
-	// GitHub computes the digest server-side; when the API exposes it, the
-	// signed claim must match what the server actually stored.
-	if d := strings.TrimSpace(asset.Digest); strings.HasPrefix(d, "sha256:") {
-		if !strings.EqualFold(strings.TrimPrefix(d, "sha256:"), man.Asset.SHA256) {
-			return nil, ghAsset{}, fmt.Errorf("release %s: manifest SHA-256 does not match GitHub's digest", rel.Tag)
-		}
-	}
-	// The optional assets bundle gets the same treatment: it is only usable if
-	// the release really carries it and its bytes are the ones the signature
-	// covers. A bundle the release forgot to upload is a hard error rather than
-	// a silently skipped folder.
+	assetURL := downloadURL(tag, man.Asset.Name)
+	bundleURL := ""
 	if man.Bundle != nil {
 		b := *man.Bundle
 		if b.Name == "" || b.Size <= 0 || len(b.SHA256) != 64 {
-			return nil, ghAsset{}, fmt.Errorf("release %s: the manifest's assets bundle is not verifiable", rel.Tag)
+			return "", nil, "", "", fmt.Errorf("release %s: the manifest's assets bundle is not verifiable", tag)
 		}
 		if _, err := hex.DecodeString(b.SHA256); err != nil {
-			return nil, ghAsset{}, fmt.Errorf("release %s: the bundle SHA-256 is not hex", rel.Tag)
+			return "", nil, "", "", fmt.Errorf("release %s: the bundle SHA-256 is not hex", tag)
 		}
-		gh, ok := rel.asset(b.Name)
-		if !ok {
-			return nil, ghAsset{}, fmt.Errorf("release %s does not contain the bundle %s", rel.Tag, b.Name)
-		}
-		if gh.Size > 0 && b.Size != gh.Size {
-			return nil, ghAsset{}, fmt.Errorf("release %s: %s is %d bytes, manifest says %d", rel.Tag, b.Name, gh.Size, b.Size)
-		}
-		if d := strings.TrimSpace(gh.Digest); strings.HasPrefix(d, "sha256:") {
-			if !strings.EqualFold(strings.TrimPrefix(d, "sha256:"), b.SHA256) {
-				return nil, ghAsset{}, fmt.Errorf("release %s: the bundle SHA-256 does not match GitHub's digest", rel.Tag)
-			}
-		}
+		bundleURL = downloadURL(tag, b.Name)
 	}
-	return &man, asset, nil
+	return tag, &man, assetURL, bundleURL, nil
 }
 
 func (m *Manager) noteError(err error) {
@@ -486,7 +422,7 @@ func (m *Manager) fetchVerified(ctx context.Context, op, part, url, dest string,
 		return fail(err.Error())
 	}
 	req.Header.Set("User-Agent", "TreeClient/"+m.Current)
-	resp, err := m.client().Do(req)
+	resp, err := m.downloadClient().Do(req)
 	if err != nil {
 		return fail(err.Error())
 	}
@@ -699,6 +635,23 @@ func (m *Manager) Skip(version string) {
 
 /* --------------------------------- cleanup --------------------------------- */
 
+// ClearStaged drops a staged download and its record. The boot path uses it
+// when staged bytes no longer verify, so the same broken staging is not
+// retried on every launch.
+func (m *Manager) ClearStaged() {
+	var st map[string]any
+	if util.ReadJSON(filepath.Join(m.Dir, "staged.json"), &st) {
+		if p := str(st["path"]); p != "" {
+			_ = os.Remove(p)
+			_ = os.Remove(filepath.Dir(p)) // only succeeds when empty
+		}
+		if b := str(st["bundle"]); b != "" {
+			_ = os.Remove(b)
+		}
+	}
+	_ = os.Remove(filepath.Join(m.Dir, "staged.json"))
+}
+
 // CleanStale removes what an interrupted update leaves behind — half-written
 // .part files, a pre-staged .new next to the exe, a stale health marker.
 //
@@ -725,6 +678,14 @@ func CleanStale(dir string) {
 		_ = os.RemoveAll(assets + ".new")
 	}
 	_ = os.Remove(filepath.Join(dir, "healthy"))
+	// A staged.json whose exe is gone points at nothing (the helper removes
+	// both on success; this covers a crash between the two).
+	var staged map[string]any
+	if util.ReadJSON(filepath.Join(dir, "staged.json"), &staged) {
+		if p := str(staged["path"]); p == "" || !util.FileExists(p) {
+			_ = os.Remove(filepath.Join(dir, "staged.json"))
+		}
+	}
 	versions, err := os.ReadDir(dir)
 	if err != nil {
 		return
@@ -742,6 +703,7 @@ func CleanStale(dir string) {
 				_ = os.Remove(filepath.Join(dir, v.Name(), f.Name()))
 			}
 		}
+		_ = os.Remove(filepath.Join(dir, v.Name())) // only succeeds when empty
 	}
 }
 

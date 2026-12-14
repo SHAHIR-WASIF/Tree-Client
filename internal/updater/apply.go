@@ -62,13 +62,25 @@ func WriteHealth(dir string) {
 // Order matters. The new exe is copied next to the target first, so the window
 // in which the install folder has no working TreeClient.exe is two renames long
 // instead of a full file copy.
-func RunApplyJob(jobPath string) int {
+func RunApplyJob(jobPath string) (code int) {
 	var job Job
 	if !util.ReadJSON(jobPath, &job) {
 		return 2
 	}
 	log := &jobLog{path: job.Log}
 	defer log.close()
+	// Whatever happens below, the user must never be left staring at a closed
+	// launcher with nothing running: on any failure that did not already
+	// relaunch the previous build, put the on-disk build back under its real
+	// name and start it. (The parent has already exited by design.)
+	relaunched := false
+	defer func() {
+		if code == 0 || relaunched {
+			return
+		}
+		ensureExeInPlace(job, log)
+		relaunchExe(job, log)
+	}()
 	if job.Exe == "" || job.Staged == "" || job.Backup == "" {
 		log.f("job is incomplete — refusing to touch anything")
 		return 3
@@ -76,6 +88,13 @@ func RunApplyJob(jobPath string) int {
 	log.f("applying %s", job.Version)
 	log.f("waiting for pid %d to exit", job.ParentPID)
 	waitForProcess(job.ParentPID, 180*time.Second)
+	if job.ParentPID > 0 && processAlive(job.ParentPID) {
+		// The old build never quit (tray mode, a stuck shutdown). Touching
+		// the install folder now would race a live launcher - stand down
+		// and let the next launch try again.
+		log.f("pid %d is still running - leaving everything untouched", job.ParentPID)
+		return 17
+	}
 
 	if !util.FileExists(job.Staged) {
 		log.f("staged file is gone: %s", job.Staged)
@@ -119,14 +138,14 @@ func RunApplyJob(jobPath string) int {
 	if err := os.Remove(job.Backup); err != nil && !os.IsNotExist(err) {
 		log.f("old backup could not be cleared (%v) — continuing", err)
 	}
-	if err := os.Rename(job.Exe, job.Backup); err != nil {
+	if err := renameRetry(job.Exe, job.Backup, 25); err != nil {
 		log.f("cannot move the running exe aside: %v", err)
 		_ = os.Remove(newPath)
 		return 7
 	}
-	if err := os.Rename(newPath, job.Exe); err != nil {
+	if err := renameRetry(newPath, job.Exe, 25); err != nil {
 		log.f("cannot place the new exe: %v", err)
-		_ = os.Rename(job.Backup, job.Exe)
+		_ = renameRetry(job.Backup, job.Exe, 25)
 		_ = os.Remove(newPath)
 		return 8
 	}
@@ -139,14 +158,14 @@ func RunApplyJob(jobPath string) int {
 	if assetsNew != "" {
 		_ = os.RemoveAll(assetsBak)
 		if util.FileExists(job.AssetsDir) {
-			if err := os.Rename(job.AssetsDir, assetsBak); err != nil {
+			if err := renameRetry(job.AssetsDir, assetsBak, 25); err != nil {
 				log.f("cannot move the old assets aside: %v", err)
 				restoreExe(job, log)
 				_ = os.RemoveAll(assetsNew)
 				return 15
 			}
 		}
-		if err := os.Rename(assetsNew, job.AssetsDir); err != nil {
+		if err := renameRetry(assetsNew, job.AssetsDir, 25); err != nil {
 			log.f("cannot place the new assets: %v", err)
 			if util.FileExists(assetsBak) {
 				_ = os.Rename(assetsBak, job.AssetsDir)
@@ -161,12 +180,13 @@ func RunApplyJob(jobPath string) int {
 	cmd, err := detachedCommand(job.Exe)
 	if err != nil {
 		log.f("cannot build the restart command: %v", err)
-		rollback(job, log)
+		relaunched = rollback(job, log)
 		return 9
 	}
+	cmd.Dir = filepath.Dir(job.Exe)
 	if err := cmd.Start(); err != nil {
 		log.f("the new build will not start: %v", err)
-		rollback(job, log)
+		relaunched = rollback(job, log)
 		return 10
 	}
 
@@ -186,7 +206,7 @@ func RunApplyJob(jobPath string) int {
 		select {
 		case <-exited:
 			log.f("the new build exited before it was healthy — rolling back")
-			rollback(job, log)
+			relaunched = rollback(job, log)
 			return 11
 		case <-time.After(250 * time.Millisecond):
 		}
@@ -194,22 +214,86 @@ func RunApplyJob(jobPath string) int {
 			// Still running but slow: leave the backup in place so a manual
 			// recovery is one rename away, and stop holding the folder open.
 			log.f("no health marker after %s, but the process is alive — keeping %s as a fallback", healthWindow, job.Backup)
+			_ = os.Remove(job.Staged)
+			removeStagedRecord(job)
 			removeJobFiles(job)
 			return 0
 		}
 	}
 }
 
+// renameRetry retries a rename while an antivirus scanner or a just-exited
+// process still holds the file. Right after the old launcher exits its
+// handles drain over a second or two; treating the first ACCESS_DENIED as
+// fatal is how updates used to strand users with nothing running.
+func renameRetry(src, dst string, tries int) error {
+	var err error
+	for i := 0; i < tries; i++ {
+		if err = os.Rename(src, dst); err == nil {
+			return nil
+		}
+		time.Sleep(400 * time.Millisecond)
+	}
+	return err
+}
+
+// ensureExeInPlace puts the on-disk build back under its real name when a
+// failed swap left the folder without one (or with the new file only
+// half-placed). No-op when TreeClient.exe already exists.
+func ensureExeInPlace(job Job, log *jobLog) {
+	if job.Exe == "" || util.FileExists(job.Exe) {
+		return
+	}
+	if util.FileExists(job.Backup) {
+		if err := renameRetry(job.Backup, job.Exe, 25); err != nil {
+			log.f("could not restore the previous build: %v - it is still at %s", err, job.Backup)
+		}
+	}
+}
+
+// relaunchExe starts whatever build is currently on disk at job.Exe. It
+// refuses while the parent is still alive: a second copy would only bounce
+// off the single-instance lock and confuse the health watch.
+func relaunchExe(job Job, log *jobLog) bool {
+	if job.Exe == "" || !util.FileExists(job.Exe) {
+		return false
+	}
+	if job.ParentPID > 0 && processAlive(job.ParentPID) {
+		return false
+	}
+	cmd, err := detachedCommand(job.Exe)
+	if err != nil {
+		log.f("cannot build the restart command: %v", err)
+		return false
+	}
+	cmd.Dir = filepath.Dir(job.Exe)
+	if err := cmd.Start(); err != nil {
+		log.f("could not restart the launcher: %v", err)
+		return false
+	}
+	_ = cmd.Process.Release()
+	return true
+}
+
+// removeStagedRecord clears staged.json and the now-empty version folder, so
+// a finished (or rolled-back) update leaves nothing behind to re-apply.
+func removeStagedRecord(job Job) {
+	_ = os.Remove(filepath.Join(filepath.Dir(job.Log), "staged.json"))
+	if job.Staged != "" {
+		_ = os.Remove(filepath.Dir(job.Staged))
+	}
+}
+
 // rollback puts the previous exe and the previous assets folder back, then
 // restarts the old build.
-func rollback(job Job, log *jobLog) {
+func rollback(job Job, log *jobLog) bool {
 	restoreExe(job, log)
 	if job.AssetsDir != "" {
 		bak := job.AssetsDir + ".bak"
 		_ = os.RemoveAll(job.AssetsDir + ".new")
 		if util.FileExists(bak) {
 			_ = os.RemoveAll(job.AssetsDir)
-			if err := os.Rename(bak, job.AssetsDir); err != nil {
+			if err := renameRetry(bak, job.AssetsDir, 25); err != nil {
 				log.f("assets rollback failed: %v - %s still holds them", err, bak)
 			} else {
 				log.f("previous assets folder restored")
@@ -217,18 +301,14 @@ func rollback(job Job, log *jobLog) {
 		}
 	}
 	log.f("rolled back to the previous build")
-	if cmd, err := detachedCommand(job.Exe); err == nil {
-		if err := cmd.Start(); err != nil {
-			log.f("the previous build did not restart: %v", err)
-		} else {
-			_ = cmd.Process.Release()
-		}
-	}
+	launched := relaunchExe(job, log)
 	_ = os.Remove(job.Staged)
 	if job.Bundle != "" {
 		_ = os.Remove(job.Bundle)
 	}
+	removeStagedRecord(job)
 	removeJobFiles(job)
+	return launched
 }
 
 // restoreExe undoes the exe swap without restarting anything. The assets step
@@ -236,7 +316,7 @@ func rollback(job Job, log *jobLog) {
 // in place before this process exits.
 func restoreExe(job Job, log *jobLog) {
 	_ = os.Remove(job.Exe)
-	if err := os.Rename(job.Backup, job.Exe); err != nil {
+	if err := renameRetry(job.Backup, job.Exe, 25); err != nil {
 		log.f("ROLLBACK FAILED: %v - %s still holds the old build", err, job.Backup)
 	}
 }
@@ -254,6 +334,7 @@ func finish(job Job, log *jobLog, dropBackup bool) {
 	if job.Bundle != "" {
 		_ = os.Remove(job.Bundle)
 	}
+	removeStagedRecord(job)
 	removeJobFiles(job)
 	log.f("done")
 }
