@@ -187,6 +187,9 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          # gh needs a repo context: this job does not check out the repo,
+          # so without GH_REPO it dies with "not a git repository".
+          GH_REPO: ${{ github.repository }}
         run: |
           $tag = '${{ needs.build.outputs.tag }}'
           $ver = '${{ needs.build.outputs.version }}'
@@ -201,6 +204,6 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @files --clobber
           } else {
-            gh release create $tag @files --title "Tree Client v$ver" --notes-file dist/notes.md --target $env:GITHUB_SHA
+            gh release create $tag @files --title "Tree Client v$ver" --notes-file dist/notes.md
           }
           gh release view $tag --json url --jq .url
